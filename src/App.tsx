@@ -52,9 +52,23 @@ import {
   Banknote,
   LoaderCircle,
   ShieldCheck,
+  QrCode,
+  ScanLine,
+  Printer,
+  ChevronDown,
+  SendHorizontal,
+  Repeat,
+  Bell,
+  Pause,
+  Play,
+  SkipForward,
+  Zap,
+  MessageCircle,
+  Pencil,
 } from "lucide-react";
-import { actions, DELIVERY, gbp, orderTotals, tubCount, TUB, useStore } from "./store";
-import type { AccountType, DeliveryAddress, FulfilmentMethod, Order, Payment, PaymentMethod } from "./store";
+import QRCode from "qrcode";
+import { actions, addDays, bookFor, defaultsFor, DELIVERY, editDeadline, gbp, getState, orderTotals, suggestOrder, tubCount, TUB, useStore } from "./store";
+import type { AccountType, CartLine, DeliveryAddress, FulfilmentMethod, Order, Payment, PaymentMethod, SavedAddress, SavedPayment } from "./store";
 import "swiper/css";
 import "swiper/css/effect-fade";
 import "swiper/css/navigation";
@@ -302,6 +316,7 @@ function Header() {
         )}
       </AnimatePresence>
       <CartDrawer />
+      <ChatAssistant />
     </>
   );
 }
@@ -1439,6 +1454,723 @@ function FlavourDetailPage({ slug }: { slug: string }) {
   );
 }
 
+/* ───────── Scan an empty tub ─────────
+   Every flavour has its own QR code. It is printed on the tub label; scanning it
+   (or clicking it on the site) opens /tub/<flavour>: an order pre-filled with one
+   tub of that flavour, with a button underneath to add more items. */
+
+const tubOrderUrl = (slug: string) => `${window.location.origin}/tub/${slug}`;
+
+function useQrCode(text: string) {
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    let live = true;
+    QRCode.toDataURL(text, { margin: 1, width: 280, color: { dark: "#3b1f14", light: "#ffffff" } }).then((url) => live && setSrc(url));
+    return () => {
+      live = false;
+    };
+  }, [text]);
+  return src;
+}
+
+function QrImage({ slug, name }: { slug: string; name: string }) {
+  const src = useQrCode(tubOrderUrl(slug));
+  return src ? <img src={src} alt={`QR code to reorder ${name}`} /> : <span className="qr-placeholder" />;
+}
+
+/** All flavour QR codes on one printable page, for the owner to print as tub stickers.
+    Not linked from the public site: open /tub-labels directly (bookmark it). */
+function TubLabelsPage() {
+  useEffect(() => {
+    document.title = "Tub QR codes · Avellino Gelato";
+    window.scrollTo(0, 0);
+  }, []);
+  return (
+    <>
+      <Header />
+      <main className="inner-page tub-labels-page">
+        <section className="container tub-labels-wrap">
+          <div className="tub-labels-head">
+            <div>
+              <span className="script">Scan an empty tub</span>
+              <h1>Flavour <Stroked>QR codes.</Stroked></h1>
+              <p>Each flavour has its own code for the {TUB.litres}L tub label. Scan one with a phone camera, or click it, to open a pre-filled order for that flavour.</p>
+            </div>
+            <button className="button" onClick={() => window.print()}><Printer size={18} /> Print labels</button>
+          </div>
+          <div className="tub-labels-grid">
+            {flavourList.map((f) => (
+              <a className="tub-label" key={f.slug} href={`/tub/${f.slug}`} style={{ borderColor: f.colour }}>
+                <span className="tub-label-top" style={{ background: f.colour, color: f.ink }}><strong>{f.name}</strong><small>{TUB.litres}L</small></span>
+                <QrImage slug={f.slug} name={f.name} />
+                <small>Empty? Scan to reorder</small>
+              </a>
+            ))}
+          </div>
+        </section>
+      </main>
+      <Footer />
+    </>
+  );
+}
+
+/** The page a tub's QR code opens: a pre-filled order, with "Add more items" underneath. */
+function TubOrderPage({ slug }: { slug: string }) {
+  const scanned = flavourList.find((f) => f.slug === slug);
+  const [lines, setLines] = useState<{ slug: string; qty: number }[]>(scanned ? [{ slug: scanned.slug, qty: 1 }] : []);
+  useEffect(() => {
+    document.title = scanned ? `Reorder ${scanned.name} · Avellino Gelato` : "Tub not found · Avellino Gelato";
+    window.scrollTo(0, 0);
+  }, [scanned]);
+
+  if (!scanned) {
+    return (
+      <>
+        <Header />
+        <main className="inner-page flavour-missing">
+          <h1>We couldn't recognise that tub.</h1>
+          <a className="button" href="/flavours">See all flavours <ArrowRight size={18} /></a>
+        </main>
+        <Footer />
+      </>
+    );
+  }
+
+  const tubs = lines.reduce((sum, l) => sum + l.qty, 0);
+  const checkout = () => {
+    lines.forEach((l) => actions.addTub(l.slug, l.qty));
+    actions.openCart(false);
+    window.location.href = "/checkout";
+  };
+
+  return (
+    <>
+      <Header />
+      <main className="inner-page tub-order-page">
+        <section className="container tub-order-wrap">
+          <motion.div className="tub-order-card" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }}>
+            <span className="tub-order-badge"><ScanLine size={16} /> Scanned from an empty {scanned.name} tub</span>
+            <h1>Your order is <Stroked>ready.</Stroked></h1>
+            <p className="tub-order-lead">We've filled in your order. Change the quantity, add more items, then go to checkout.</p>
+
+            <OrderItemsEditor lines={lines} setLines={setLines} />
+
+            <div className="summary-row total"><span>Total · {tubs} {tubs === 1 ? "tub" : "tubs"}</span><strong>{gbp(tubs * TUB.price)}</strong></div>
+            <button className="button full" onClick={checkout} disabled={tubs === 0}>Continue to checkout <ArrowRight size={18} /></button>
+            <small className="tub-order-note">Collection from Leeds HQ has no minimum. Local delivery needs at least {DELIVERY.minTubs} tubs.</small>
+          </motion.div>
+        </section>
+      </main>
+      <Footer />
+    </>
+  );
+}
+
+type Line = { slug: string; qty: number };
+
+/** Editable list of tubs with an "Add more items" flavour picker underneath (used by pre-filled orders). */
+function OrderItemsEditor({ lines, setLines }: { lines: Line[]; setLines: React.Dispatch<React.SetStateAction<Line[]>> }) {
+  const [picking, setPicking] = useState(false);
+  const setQty = (s: string, qty: number) =>
+    setLines((ls) => (qty <= 0 ? ls.filter((l) => l.slug !== s) : ls.map((l) => (l.slug === s ? { ...l, qty: Math.min(99, qty) } : l))));
+  const addItem = (s: string) =>
+    setLines((ls) => (ls.some((l) => l.slug === s) ? ls.map((l) => (l.slug === s ? { ...l, qty: Math.min(99, l.qty + 1) } : l)) : [...ls, { slug: s, qty: 1 }]));
+  return (
+    <>
+            <ul className="tub-order-lines">
+              <AnimatePresence initial={false}>
+                {lines.map((line) => {
+                  const f = flavourList.find((x) => x.slug === line.slug);
+                  if (!f) return null;
+                  return (
+                    <motion.li key={line.slug} layout initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 30 }}>
+                      <img src={fl(f.slug)} alt="" />
+                      <span className="tub-order-name"><strong>{f.name}</strong><small>{TUB.litres}L tub · {gbp(TUB.price)} each</small></span>
+                      <div className="qty-stepper small">
+                        <button onClick={() => setQty(line.slug, line.qty - 1)} aria-label={`One fewer ${f.name} tub`}><Minus size={14} /></button>
+                        <span>{line.qty}</span>
+                        <button onClick={() => setQty(line.slug, line.qty + 1)} aria-label={`One more ${f.name} tub`}><Plus size={14} /></button>
+                      </div>
+                      <b>{gbp(line.qty * TUB.price)}</b>
+                      <button className="line-remove" onClick={() => setQty(line.slug, 0)} aria-label={`Remove ${f.name}`}><Trash2 size={16} /></button>
+                    </motion.li>
+                  );
+                })}
+              </AnimatePresence>
+            </ul>
+            {lines.length === 0 && <p className="tub-order-empty">Your order is empty — add an item below.</p>}
+
+            <button className={picking ? "tub-order-add open" : "tub-order-add"} onClick={() => setPicking((p) => !p)} aria-expanded={picking}>
+              {picking ? <X size={18} /> : <Plus size={18} />} {picking ? "Close" : "Add more items"}
+            </button>
+            <AnimatePresence>
+              {picking && (
+                <motion.div className="tub-order-picker" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
+                  <div className="tub-order-picker-grid">
+                    {flavourList.map((f) => {
+                      const inOrder = lines.find((l) => l.slug === f.slug);
+                      return (
+                        <button key={f.slug} className={inOrder ? "picker-item in" : "picker-item"} onClick={() => addItem(f.slug)}>
+                          <img src={fl(f.slug)} alt="" />
+                          <span>{f.name}</span>
+                          <i>{inOrder ? inOrder.qty : <Plus size={14} />}</i>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+    </>
+  );
+}
+
+/* ───────── Avellino Assistant: chat ordering (website + WhatsApp) ─────────
+   One "brain" answers on the website chat and in the WhatsApp chat (simulated in this demo).
+   A logged-in customer can order right inside the chat:
+     • "same as last week"           → last order, ready to place
+     • "what should I order next week?" → the suggested order (stock-aware)
+     • "6 pistachio and 4 biscoff"   → a new order
+     • "I have 3 pistachio left"     → updates their stock, then re-suggests
+     • "skip / pause / resume my weekly order", "add 2 lemon to my weekly order"
+     • "where's my order?", allergens ("does biscoff contain nuts?"), delivery ("do you deliver to LS6?")
+   Orders are placed with one tap using the customer's saved one-tap checkout details
+   (or the details from their last order). On the live Shopify site the same logic would run
+   in our app's backend, with an AI model (e.g. Claude) understanding free-typed messages. */
+
+type ChatChannel = "assistant" | "whatsapp";
+type ChatAction = { label: string; kind: "place" | "link" | "basket"; href?: string; lines?: CartLine[]; note?: string };
+type ChatMessage = { id: string; from: "me" | "bot"; text: string; actions?: ChatAction[]; done?: boolean; time: string };
+type BotOut = { text: string; actions?: ChatAction[] };
+
+const chatKey = (channel: ChatChannel, email?: string) => `avellino-demo-chat:${channel}:${email ?? "guest"}`;
+const loadChat = (channel: ChatChannel, email?: string): ChatMessage[] => {
+  try {
+    return JSON.parse(sessionStorage.getItem(chatKey(channel, email)) ?? "[]");
+  } catch {
+    return [];
+  }
+};
+const chatTime = () => new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const msgId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+const flavourName = (slug: string) => flavourList.find((f) => f.slug === slug)?.name ?? slug;
+const linesText = (lines: CartLine[]) => lines.map((l) => `• ${l.qty} × ${flavourName(l.slug)}`).join("\n");
+const tubsIn = (lines: CartLine[]) => lines.reduce((n, l) => n + l.qty, 0);
+
+/* ── understanding flavours and quantities in a message ── */
+
+const numberWords: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, a: 1, an: 1 };
+const extraAliases: Record<string, string[]> = {
+  "alphonso-mango": ["mango", "alphonso"],
+  "cherry-amarena": ["cherry", "amarena"],
+  "raspberry-ripple": ["raspberry"],
+  "wild-berry": ["wildberry", "berry"],
+  "chocolate-ferrero": ["ferrero"],
+  "hazelnut-white-bueno": ["bueno", "hazelnut"],
+  "mint-chocolate-chip": ["mint choc chip", "mint chocolate", "mint"],
+  "coconut-raffaello": ["raffaello", "coconut"],
+  "brownie-fudge": ["brownie", "fudge"],
+  "cookie-and-cream": ["cookies and cream", "cookies & cream", "cookie & cream", "cookies", "cookie"],
+  "bubblegum-blue": ["bubblegum", "bubble gum"],
+  "luxury-vanilla": ["vanilla"],
+  "coffee-latte": ["coffee", "latte"],
+  "salted-caramel": ["caramel"],
+};
+/** Every way of naming a flavour, longest first so "chocolate ferrero" wins over "chocolate". */
+const flavourAliases = flavourList
+  .flatMap((f) => [f.name.toLowerCase(), f.slug.replace(/-/g, " "), ...(extraAliases[f.slug] ?? [])].map((alias) => ({ slug: f.slug, alias })))
+  .sort((a, b) => b.alias.length - a.alias.length);
+
+/** Find flavours in a message, with the quantity written next to each ("3 pistachio", "pistachio x3"). */
+function findFlavours(message: string): { slug: string; qty: number | null }[] {
+  let text = ` ${message.toLowerCase().replace(/[^a-z0-9&×\s]/g, " ")} `;
+  text = text.replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|an?)\b(?=\s+(?:tubs?\s+(?:of\s+)?)?[a-z])/g, (w) => String(numberWords[w]));
+  // 1. find each flavour mention (longest names first, so "chocolate" isn't matched again inside "chocolate ferrero")
+  const hits: { slug: string; start: number; end: number }[] = [];
+  for (const { slug, alias } of flavourAliases) {
+    const re = new RegExp(`(^|\\s)${alias.replace(/[&]/g, "\\&")}s?(?=\\s)`, "g");
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text))) {
+      const start = m.index + m[1].length;
+      const end = start + m[0].length - m[1].length;
+      hits.push({ slug, start, end });
+      text = text.slice(0, start) + "#".repeat(end - start) + text.slice(end);
+      re.lastIndex = end;
+    }
+  }
+  hits.sort((a, b) => a.start - b.start);
+  // 2. the number just before ("6 pistachio") or just after ("pistachio x6") each mention, without crossing another flavour
+  const nums = hits.map((h, i) => {
+    const before = /(\d+)\s*(?:x|×)?\s*(?:tubs?\s*)?(?:of\s*)?$/.exec(text.slice(i ? hits[i - 1].end : 0, h.start));
+    const after = /^\s*(?:x|×|:)?\s*(\d+)/.exec(text.slice(h.end, i + 1 < hits.length ? hits[i + 1].start : undefined));
+    return { before: before ? Number(before[1]) : null, after: after ? Number(after[1]) : null };
+  });
+  // 3. use whichever style the customer wrote in ("6 pistachio, 4 biscoff" vs "pistachio 6, biscoff 4")
+  const numbersAfter = nums.filter((n) => n.after !== null).length > nums.filter((n) => n.before !== null).length;
+  const found: { slug: string; qty: number | null }[] = [];
+  hits.forEach((h, i) => {
+    const qty = numbersAfter ? nums[i].after ?? nums[i].before : nums[i].before ?? nums[i].after;
+    if (!found.some((f) => f.slug === h.slug)) found.push({ slug: h.slug, qty: qty === null ? null : Math.min(99, qty) });
+  });
+  return found;
+}
+
+/** Plain allergen names from the capitalised words in a flavour's ingredients (MILK, SOYBEAN, WHEAT…). */
+function allergensOf(slug: string) {
+  const ingredients = flavourDetails[slug]?.ingredients ?? "";
+  const words = (ingredients.match(/[A-Z][A-Z]+(?:\s+[A-Z][A-Z]+)*/g) ?? []).join(" ");
+  const names: [RegExp, string][] = [
+    [/MILK|CREAM/, "Milk"], [/SOY/, "Soya"], [/WHEAT|GLUTEN/, "Wheat (gluten)"], [/EGG/, "Egg"],
+    [/HAZELNUT/, "Hazelnuts"], [/PISTACHIO/, "Pistachio nuts"], [/ALMOND/, "Almonds"], [/WALNUT/, "Walnuts"],
+  ];
+  return names.filter(([re]) => re.test(words)).map(([, name]) => name);
+}
+
+/* ── the customer's one-tap details (profile defaults, or their last order) ── */
+
+/** A saved payment method as it is recorded on an order (without its id / expiry / card holder). */
+const asPayment = ({ method, label, detail, status }: SavedPayment): Payment => ({ method, label, detail, status });
+
+/**
+ * One-tap checkout details from the customer's profile: their default address and payment method,
+ * and whether they usually collect or have it delivered.
+ */
+function oneTapFor(email?: string) {
+  const { user, saved } = getState();
+  if (!user || !email) return null;
+  const { address, payment } = defaultsFor(email);
+  if (!payment) return null;
+  const prefs = saved[email];
+  const method: FulfilmentMethod = prefs?.method === "collection" || !address ? "collection" : "delivery";
+  const slots = method === "collection" ? collectionSlots : deliverySlots;
+  const slot = prefs && prefs.method === method && slots.includes(prefs.slot) ? prefs.slot : slots[0];
+  return {
+    method,
+    slot,
+    address: method === "delivery" && address ? { line1: address.line1, line2: address.line2, city: address.city, postcode: address.postcode } : undefined,
+    payment: asPayment(payment),
+    contact: { name: user.name, email: user.email, phone: user.phone, company: user.company },
+  };
+}
+
+function orderDetailsFor(email: string) {
+  const fromProfile = oneTapFor(email);
+  if (fromProfile) return fromProfile;
+  const last = getState().orders.filter((o) => o.email === email).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  return last ? { method: last.method, slot: last.slot, address: last.address, payment: last.payment, contact: last.contact } : null;
+}
+
+/** An order ready to place in the chat: summary + "Place order" + "Review & edit". */
+function proposeOrder(title: string, lines: CartLine[], note: string, reviewHref?: string): BotOut {
+  const { user } = getState();
+  if (!user) return loginReply();
+  const details = orderDetailsFor(user.email);
+  const tubs = tubsIn(lines);
+  const review: ChatAction = reviewHref ? { label: "Review & edit", kind: "link", href: reviewHref } : { label: "Review at checkout", kind: "basket", lines };
+  if (!details) {
+    return { text: `${title}\n${linesText(lines)}\n\n${tubs} ${tubs === 1 ? "tub" : "tubs"} · ${gbp(tubs * TUB.price)}\n\nThis is your first order, so please finish it at checkout once — after that you can order right here in one tap.`, actions: [{ label: "Go to checkout", kind: "basket", lines }] };
+  }
+  const total = orderTotals(lines, details.method).total;
+  const when = `${prettyDate(isoDate(1))}, ${details.slot}`;
+  const where = details.method === "collection" ? `Collection from ${contactInfo.hqName}` : `Delivery to ${details.address?.line1}, ${details.address?.postcode}`;
+  const pay = `${details.payment?.label ?? "Card"}${details.payment?.detail ? ` ${details.payment.detail}` : ""}`;
+  const summary = `${title}\n${linesText(lines)}\n\n${tubs} ${tubs === 1 ? "tub" : "tubs"} · ${gbp(total)}\n📍 ${where}\n🗓 ${when}\n💳 ${pay}`;
+  if (details.method === "delivery" && tubs < DELIVERY.minTubs) {
+    return { text: `${summary}\n\n⚠️ Delivery needs at least ${DELIVERY.minTubs} tubs — add ${DELIVERY.minTubs - tubs} more, or switch to collection at checkout.`, actions: [review] };
+  }
+  return { text: `${summary}\n\nShall I place it?`, actions: [{ label: `Place order · ${gbp(total)}`, kind: "place", lines, note }, review] };
+}
+
+const loginReply = (): BotOut => ({
+  text: "To order or check your account in the chat, please log in first — then I'll recognise you.",
+  actions: [{ label: "Log in", kind: "link", href: `/login?next=${encodeURIComponent(window.location.pathname)}` }],
+});
+
+const helpText = (first?: string) =>
+  `${first ? `Hi ${first}! ` : "Hi! "}👋 I'm the Avellino Assistant. You can order right here:\n` +
+  `• "same as last week"\n• "what should I order next week?"\n• "6 pistachio and 4 biscoff"\n• "I have 3 pistachio left"\n` +
+  `• "skip my weekly order" or "add 2 lemon to my weekly order"\n• "where's my order?"\n• allergens and delivery questions`;
+
+/** The assistant's reply to one message. May update the customer's stock or weekly order. */
+function assistantReply(message: string): BotOut {
+  const { user, orders, stock, standing } = getState();
+  const t = message.toLowerCase();
+  const found = findFlavours(message);
+  const withQty = found.filter((f): f is { slug: string; qty: number } => f.qty !== null && f.qty > 0);
+
+  // allergens (no login needed)
+  if (/allerg|\bnuts?\b|contain|ingredient|gluten|wheat|dairy|\bmilk\b|vegan|\bsoy|\begg/.test(t)) {
+    if (found.length === 0) return { text: `All our gelato is made with milk, and it's made in a kitchen that handles nuts, so it isn't suitable for anyone with a nut allergy.\n\nAsk me about a flavour, e.g. "does biscoff contain nuts?"`, actions: [{ label: "See all flavours", kind: "link", href: "/flavours" }] };
+    const f = found[0];
+    const list = allergensOf(f.slug);
+    return {
+      text: `${flavourName(f.slug)} contains: ${list.join(", ") || "see ingredients"}.\nMay contain: soya, milk, egg, almonds, hazelnuts, walnuts and pistachio nuts.\n\n⚠️ Not suitable for anyone with a nut allergy, because of how it's made.`,
+      actions: [{ label: `${flavourName(f.slug)} ingredients`, kind: "link", href: `/flavours/${f.slug}` }],
+    };
+  }
+
+  // delivery & collection (no login needed)
+  if (/deliver|delivery|postcode|minimum|collect|collection|opening|address|where are you/.test(t) && !/my order|order status/.test(t)) {
+    const postcode = /\b([a-z]{1,2}\d{1,2}[a-z]?)\b/.exec(t)?.[1]?.toUpperCase();
+    const area = postcode ? (postcode.startsWith("LS") ? `✅ Yes, we deliver to ${postcode}.\n\n` : `Sorry, we only deliver to Leeds (LS) postcodes at the moment — ${postcode} is outside our area, but you're welcome to collect.\n\n`) : "";
+    return { text: `${area}🚚 Delivery: Leeds (LS) postcodes, minimum ${DELIVERY.minTubs} tubs, free, from the next day.\n📍 Collection: ${contactInfo.hqName}, ${contactInfo.hqLines.join(", ")} — no minimum, ready 2 hours after ordering.` };
+  }
+
+  if (/^(hi|hello|hey|help|menu|start|hiya|good (morning|afternoon|evening))\b/.test(t.trim())) return { text: helpText(user?.name.split(" ")[0]) };
+  if (!user) return loginReply();
+
+  const mine = orders.filter((o) => o.email === user.email).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const last = mine[0];
+  const myStock = stock[user.email] ?? {};
+
+  // stock update: "I have 3 pistachio and 2 biscoff left"
+  if (/\b(have|got|left|in stock|remaining|still)\b/.test(t) && withQty.length && !/weekly|order/.test(t)) {
+    withQty.forEach((f) => actions.setStock(f.slug, f.qty));
+    const thanks = `Thanks — I've updated your stock: ${withQty.map((f) => `${f.qty} ${flavourName(f.slug)}`).join(", ")}.`;
+    const s = suggestOrder(mine, { ...myStock, ...Object.fromEntries(withQty.map((f) => [f.slug, f.qty])) });
+    const pick = s.lines.filter((l) => l.suggested > 0).map((l) => ({ slug: l.slug, qty: l.suggested }));
+    if (!s.ordersUsed) return { text: `${thanks}\nOnce you've placed a few orders I'll use it to suggest your weekly order.` };
+    if (!pick.length) return { text: `${thanks}\nWith that stock you don't need anything next week. 🎉` };
+    const out = proposeOrder(`${thanks}\n\nHere's my updated suggestion for next week:`, pick, "Suggested order (chat)", "/suggested-order");
+    return out;
+  }
+
+  // weekly standing order
+  if (/weekly|standing|every week|\bskip|\bpause|\bresume|unpause|restart/.test(t)) {
+    const s = standing.find((x) => x.email === user.email);
+    if (!s) return { text: "You don't have a weekly order yet. You can start one from your account, or tick \"Repeat this order every week\" at checkout.", actions: [{ label: "Set up a weekly order", kind: "link", href: "/account" }] };
+    const locked = s.active && !s.skipNext && editDeadline(s.nextDate).getTime() <= Date.now();
+    const deadline = editDeadline(s.nextDate).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+    if (/(don'?t|do not|un)\s*skip|cancel (the )?skip/.test(t)) {
+      actions.updateStanding(s.id, { skipNext: false });
+      return { text: `Done — your weekly order for ${prettyDate(s.nextDate)} is back on.` };
+    }
+    if (/\bskip/.test(t)) {
+      if (!s.active) return { text: "Your weekly order is paused, so there's nothing to skip. Say \"resume my weekly order\" to restart it." };
+      actions.updateStanding(s.id, { skipNext: true });
+      return { text: `Done — I've skipped ${prettyDate(s.nextDate)}. Your next weekly order is ${prettyDate(addDays(s.nextDate, 7))}.` };
+    }
+    if (/\bpause|\bstop/.test(t)) {
+      actions.updateStanding(s.id, { active: false });
+      return { text: "Your weekly order is paused. Say \"resume my weekly order\" whenever you want it back." };
+    }
+    if (/\bresume|unpause|restart/.test(t)) {
+      actions.updateStanding(s.id, { active: true });
+      return { text: `Your weekly order is back on — next one ${prettyDate(s.nextDate)}.` };
+    }
+    if (found.length && /\b(add|remove|change|set|make|more|less|fewer)\b/.test(t)) {
+      if (locked) return { text: `Changes for ${prettyDate(s.nextDate)} closed at ${deadline}. You can change the following week's order after this one goes out.` };
+      let lines = s.lines.map((l) => ({ ...l }));
+      for (const f of found) {
+        const current = lines.find((l) => l.slug === f.slug);
+        if (/\bremove\b/.test(t)) lines = lines.filter((l) => l.slug !== f.slug);
+        else if (/\badd|more\b/.test(t)) {
+          const qty = f.qty ?? 1;
+          if (current) current.qty = Math.min(99, current.qty + qty);
+          else lines.push({ slug: f.slug, qty });
+        } else if (f.qty !== null) {
+          if (current) current.qty = f.qty;
+          else lines.push({ slug: f.slug, qty: f.qty });
+        }
+      }
+      actions.updateStanding(s.id, { lines });
+      const kept = lines.filter((l) => l.qty > 0);
+      return { text: `Updated your weekly order for ${prettyDate(s.nextDate)}:\n${linesText(kept)}\n\n${tubsIn(kept)} tubs · ${gbp(orderTotals(kept, s.details.method).total)}` };
+    }
+    const state = !s.active ? "paused" : s.skipNext ? `skipping ${prettyDate(s.nextDate)}` : `next one ${prettyDate(s.nextDate)}`;
+    return {
+      text: `Your weekly order (every ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][s.weekday]}, ${state}):\n${linesText(s.lines)}\n\n${tubsIn(s.lines)} tubs · ${gbp(orderTotals(s.lines, s.details.method).total)}${s.active && !s.skipNext ? `\nChange it before ${deadline}.` : ""}\n\nYou can say "skip", "pause", "resume" or "add 2 lemon to my weekly order".`,
+      actions: [{ label: "Manage weekly order", kind: "link", href: "/account" }],
+    };
+  }
+
+  // same as last week
+  if (/\bsame\b|again|repeat|\busual\b|last (week|time|order)|reorder/.test(t)) {
+    if (!last) return { text: "You haven't ordered with us yet, so there's nothing to repeat. Tell me what you'd like, e.g. \"6 pistachio and 4 biscoff\".", actions: [{ label: "Browse flavours", kind: "link", href: "/flavours" }] };
+    return proposeOrder(`Here's your last order (${last.id}) again:`, last.lines, "Reordered via chat", `/reorder/${last.id}`);
+  }
+
+  // next week's suggestion
+  if (/suggest|predict|recommend|next week|what should|what do i need|how much should/.test(t)) {
+    const s = suggestOrder(mine, myStock);
+    const pick = s.lines.filter((l) => l.suggested > 0).map((l) => ({ slug: l.slug, qty: l.suggested }));
+    if (!s.ordersUsed) return { text: "Once you've placed a few orders I'll suggest your weekly order. Tell me what you'd like for now, e.g. \"6 pistachio and 4 biscoff\"." };
+    if (!pick.length) return { text: "With the stock you told me you have, you don't need anything next week. 🎉" };
+    const stockNote = Object.keys(myStock).length ? "" : "\n(Tell me what you have left, e.g. \"I have 3 pistachio left\", for a better suggestion.)";
+    return proposeOrder(`My suggestion for the week of ${prettyDate(s.weekOf)} (${seasonText(s.season).toLowerCase()}):${stockNote}`, pick, "Suggested order (chat)", "/suggested-order");
+  }
+
+  // order status
+  if (/status|where|track|arriv|when will/.test(t)) {
+    if (!last) return { text: "I can't find any orders on your account yet." };
+    return { text: `Order ${last.id}: ${last.status}.\n${last.method === "collection" ? "Collection" : "Delivery"} ${prettyDate(last.date)}, ${last.slot}.`, actions: [{ label: "View my orders", kind: "link", href: "/account" }] };
+  }
+
+  // a new order: "6 pistachio and 4 biscoff", "I'd like 2 tubs of lemon"
+  if (withQty.length) return proposeOrder("Here's your order:", withQty.map((f) => ({ slug: f.slug, qty: f.qty })), "Ordered via chat");
+  if (found.length && /\b(order|want|like|buy|get|need|add|send)\b/.test(t)) {
+    return proposeOrder("Here's your order (1 tub each — tell me a number to change it):", found.map((f) => ({ slug: f.slug, qty: 1 })), "Ordered via chat");
+  }
+  if (found.length) {
+    const f = flavourList.find((x) => x.slug === found[0].slug)!;
+    return { text: `${f.name}: ${f.note}\n${TUB.litres}L tub · ${gbp(TUB.price)}. Say e.g. "3 ${f.name.toLowerCase()}" to order.`, actions: [{ label: `About ${f.name}`, kind: "link", href: `/flavours/${f.slug}` }] };
+  }
+
+  return { text: `Sorry, I didn't quite get that.\n\n${helpText()}` };
+}
+
+/** Chat bubble on every page: the website Assistant, plus the WhatsApp chat (simulated). */
+function ChatAssistant() {
+  const { user } = useStore();
+  const [open, setOpen] = useState(false);
+  const [channel, setChannel] = useState<ChatChannel>("assistant");
+  const [chats, setChats] = useState<Record<ChatChannel, ChatMessage[]>>(() => ({ assistant: loadChat("assistant", user?.email), whatsapp: loadChat("whatsapp", user?.email) }));
+  const [text, setText] = useState("");
+  const [typing, setTyping] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const messages = chats[channel];
+  const setMessages = (fn: (m: ChatMessage[]) => ChatMessage[], ch: ChatChannel = channel) => setChats((c) => ({ ...c, [ch]: fn(c[ch]) }));
+
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      setOpen(true);
+      const ch = (e as CustomEvent<ChatChannel>).detail;
+      if (ch) setChannel(ch);
+    };
+    window.addEventListener("open-chat", onOpen);
+    return () => window.removeEventListener("open-chat", onOpen);
+  }, []);
+  useEffect(() => {
+    try {
+      (["assistant", "whatsapp"] as const).forEach((ch) => sessionStorage.setItem(chatKey(ch, user?.email), JSON.stringify(chats[ch].slice(-40))));
+    } catch {
+      /* storage unavailable: the chat still works for this page view */
+    }
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [chats, typing, open, channel, user?.email]);
+  useEffect(() => {
+    if (open && messages.length === 0) setMessages(() => [{ id: msgId(), from: "bot", text: helpText(user?.name.split(" ")[0]), time: chatTime() }]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, channel, messages.length]);
+
+  const botSays = (out: BotOut, ch: ChatChannel) => {
+    setTyping(true);
+    setTimeout(() => {
+      setTyping(false);
+      setMessages((m) => [...m, { id: msgId(), from: "bot", text: out.text, actions: out.actions, time: chatTime() }], ch);
+    }, 800);
+  };
+
+  const send = (value: string) => {
+    const body = value.trim();
+    if (!body || typing) return;
+    const ch = channel;
+    setMessages((m) => [...m, { id: msgId(), from: "me", text: body, time: chatTime() }]);
+    setText("");
+    botSays(assistantReply(body), ch);
+  };
+
+  const runAction = (msg: ChatMessage, action: ChatAction) => {
+    if (action.kind === "link" && action.href) {
+      window.location.href = action.href;
+      return;
+    }
+    if (action.kind === "basket" && action.lines) {
+      action.lines.forEach((l) => actions.addTub(l.slug, l.qty));
+      actions.openCart(false);
+      window.location.href = "/checkout";
+      return;
+    }
+    if (action.kind === "place" && action.lines && !msg.done && !typing) {
+      const ch = channel;
+      const current = getState().user;
+      const details = current && orderDetailsFor(current.email);
+      setMessages((m) => m.map((x) => (x.id === msg.id ? { ...x, done: true } : x)));
+      setMessages((m) => [...m, { id: msgId(), from: "me", text: "Yes, place it ✅", time: chatTime() }]);
+      if (!current || !details) return botSays(loginReply(), ch);
+      const order = actions.placeFromChat(action.lines, details, isoDate(1), action.note ?? "Ordered via chat");
+      botSays({
+        text: `✅ Done! Order ${order.id} is placed.\n${tubsIn(order.lines)} tubs · ${gbp(order.total)} · ${order.payment?.status === "Invoice due" ? "added to your credit account" : order.payment?.status === "Pay on collection" ? "pay on collection" : "paid"}\n${order.method === "collection" ? "Collection" : "Delivery"} ${prettyDate(order.date)}, ${order.slot}.\n\nThank you, ${current.name.split(" ")[0]}! 🍨`,
+        actions: [{ label: "View order", kind: "link", href: `/order-confirmation?id=${order.id}` }],
+      }, ch);
+    }
+  };
+
+  const chips = user
+    ? ["Suggest next week", "Same as last week", "My weekly order", "Order status"]
+    : ["Do you deliver to LS6?", "Allergens", "Log in to order"];
+
+  return (
+    <>
+      <button className="whatsapp chat-fab" onClick={() => setOpen((o) => !o)} aria-label={open ? "Close chat" : "Chat with the Avellino Assistant"} aria-expanded={open}>
+        {open ? <X size={28} /> : <MessageCircle size={28} />}
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div className={`wa-panel chat-panel ${channel}`} role="dialog" aria-label={channel === "assistant" ? "Avellino Assistant chat" : "WhatsApp chat with Avellino Gelato"} initial={{ opacity: 0, y: 24, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 24, scale: 0.96 }} data-lenis-prevent>
+            <div className="wa-head">
+              <span className="wa-avatar"><AvellinoMark /></span>
+              <div>
+                <strong>{channel === "assistant" ? "Avellino Assistant" : "Avellino Gelato"}</strong>
+                <small>{channel === "assistant" ? "● Online · orders in one tap" : "WhatsApp business account"}</small>
+              </div>
+              <button className="wa-clear" onClick={() => setMessages(() => [])}>Clear</button>
+            </div>
+            <div className="chat-tabs" role="tablist">
+              <button role="tab" aria-selected={channel === "assistant"} className={channel === "assistant" ? "active" : ""} onClick={() => setChannel("assistant")}><MessageCircle size={15} /> Chat here</button>
+              <button role="tab" aria-selected={channel === "whatsapp"} className={channel === "whatsapp" ? "active" : ""} onClick={() => setChannel("whatsapp")}><WhatsAppIcon size={15} /> WhatsApp</button>
+            </div>
+            <div className="wa-messages" ref={listRef}>
+              {channel === "whatsapp" && <p className="wa-note">Demo — on the live site this chat happens in the WhatsApp app.</p>}
+              {messages.map((m) => (
+                <div key={m.id} className={`wa-msg ${m.from}`}>
+                  <p>{m.text}</p>
+                  {m.actions && (
+                    <div className="chat-actions">
+                      {m.actions.map((a) => (
+                        <button key={a.label} className={a.kind === "place" ? "chat-action primary" : "chat-action"} disabled={a.kind === "place" && m.done} onClick={() => runAction(m, a)}>
+                          {a.kind === "place" && m.done ? <><Check size={14} /> Placed</> : a.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <time>{m.time}</time>
+                </div>
+              ))}
+              {typing && <div className="wa-msg bot wa-typing" aria-label="Avellino is typing"><i /><i /><i /></div>}
+            </div>
+            <div className="wa-chips">
+              {chips.map((c) => <button key={c} onClick={() => (c === "Log in to order" ? (window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`) : send(c))}>{c}</button>)}
+            </div>
+            <form className="wa-input" onSubmit={(e) => { e.preventDefault(); send(text); }}>
+              <input value={text} onChange={(e) => setText(e.target.value)} placeholder={channel === "assistant" ? "Ask or order, e.g. 6 pistachio and 4 biscoff" : "Type a message"} aria-label="Message" />
+              <button type="submit" aria-label="Send"><SendHorizontal size={20} /></button>
+            </form>
+            {channel === "whatsapp" && <a className="wa-real" href={contactInfo.whatsapp} target="_blank" rel="noreferrer">Chat with us on the real WhatsApp</a>}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
+
+/** The link the WhatsApp reply sends: the last order pre-filled, ready for one-tap approval. */
+function ReorderApprovalPage({ orderId, suggested = false }: { orderId?: string; suggested?: boolean }) {
+  const { user, orders, stock } = useStore();
+  const mine = orders.filter((o) => o.email === user?.email).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // a suggested order reuses the delivery/payment details of the customer's latest order
+  const source = suggested ? mine[0] : mine.find((o) => o.id === orderId);
+  const [lines, setLines] = useState<Line[]>(() => {
+    if (!source) return [];
+    if (!suggested) return source.lines.map((l) => ({ ...l }));
+    return suggestOrder(mine, stock[user?.email ?? ""] ?? {}).lines.filter((l) => l.suggested > 0).map((l) => ({ slug: l.slug, qty: l.suggested }));
+  });
+  const [date, setDate] = useState(isoDate(1));
+  const [error, setError] = useState("");
+  const [placing, setPlacing] = useState<null | "placing" | "done">(null);
+  const [weekly, setWeekly] = useState(false);
+  const [weeklyDay, setWeeklyDay] = useState(4);
+  useEffect(() => {
+    document.title = "Approve your order · Avellino Gelato";
+    window.scrollTo(0, 0);
+    if (!user) window.location.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+  }, [user]);
+  if (!user) return null;
+
+  if (!source) {
+    return (
+      <>
+        <Header />
+        <main className="inner-page flavour-missing">
+          <h1>{suggested ? "We need some order history before we can suggest an order." : "We couldn't find that order."}</h1>
+          <a className="button" href="/account">My account <ArrowRight size={18} /></a>
+        </main>
+        <Footer />
+      </>
+    );
+  }
+
+  const totals = orderTotals(lines, source.method);
+  const shortBy = source.method === "delivery" ? Math.max(0, DELIVERY.minTubs - totals.tubs) : 0;
+  const approve = () => {
+    if (totals.tubs === 0) return setError("Add at least one tub.");
+    if (shortBy > 0) return setError(`Delivery needs at least ${DELIVERY.minTubs} tubs — add ${shortBy} more, or change to collection at checkout.`);
+    setError("");
+    setPlacing("placing");
+    setTimeout(() => setPlacing("done"), 1300);
+    setTimeout(() => {
+      const order = suggested ? actions.placeRepeat(lines, source, date, "Suggested order for next week") : actions.placeRepeat(lines, source, date);
+      if (weekly) actions.startStanding(order.lines, weeklyDay, order);
+      window.location.href = `/order-confirmation?id=${order.id}`;
+    }, 2100);
+  };
+  const changeDetails = () => {
+    lines.forEach((l) => actions.addTub(l.slug, l.qty));
+    actions.openCart(false);
+    window.location.href = "/checkout";
+  };
+
+  return (
+    <>
+      <Header />
+      <main className="inner-page tub-order-page">
+        <section className="container tub-order-wrap">
+          <motion.div className="tub-order-card" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }}>
+            {suggested
+              ? <span className="tub-order-badge suggest"><Sparkles size={16} /> Suggested order for next week</span>
+              : <span className="tub-order-badge"><WhatsAppIcon size={16} /> From your WhatsApp message</span>}
+            <h1>Approve your <Stroked>order.</Stroked></h1>
+            <p className="tub-order-lead">
+              {suggested
+                ? "Filled in from your usual orders, the season and the stock you told us you have. Change anything you need, then approve with one tap."
+                : `Same as your last order (${source.id}). Change anything you need, then approve with one tap.`}
+            </p>
+
+            <OrderItemsEditor lines={lines} setLines={setLines} />
+
+            <div className="reorder-details">
+              <div>
+                <small>{source.method === "collection" ? "Collection from" : "Delivery to"}</small>
+                <strong>{source.method === "collection" ? contactInfo.hqName : `${source.address?.line1}, ${source.address?.postcode}`}</strong>
+              </div>
+              <div>
+                <small>Payment</small>
+                <strong>{source.payment?.label ?? "Card"}{source.payment?.detail ? ` · ${source.payment.detail}` : ""}</strong>
+              </div>
+              <label>
+                <small>{source.method === "collection" ? "Collection" : "Delivery"} date · {source.slot}</small>
+                <input type="date" value={date} min={isoDate(source.method === "collection" ? 0 : 1)} onChange={(e) => setDate(e.target.value)} />
+              </label>
+            </div>
+
+            <div className="summary-row total"><span>Total · {totals.tubs} {totals.tubs === 1 ? "tub" : "tubs"}</span><strong>{gbp(totals.total)}</strong></div>
+            <WeeklyOptIn on={weekly} setOn={setWeekly} day={weeklyDay} setDay={setWeeklyDay} />
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <button className="button full" onClick={approve} disabled={totals.tubs === 0 || !!placing}><Check size={18} /> Approve &amp; place order</button>
+            <button className="text-button" onClick={changeDetails}>Change delivery or payment at checkout instead</button>
+            <DemoNote />
+          </motion.div>
+        </section>
+      </main>
+      <AnimatePresence>
+        {placing && (
+          <motion.div className="pay-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} role="status" aria-live="assertive">
+            <motion.div className="pay-modal" initial={{ scale: 0.85, y: 20 }} animate={{ scale: 1, y: 0 }}>
+              {placing === "placing"
+                ? <div className="pay-spinner"><LoaderCircle size={46} /></div>
+                : <motion.div className="pay-done" initial={{ scale: 0 }} animate={{ scale: 1 }}><Check size={40} /></motion.div>}
+              <h3>{placing === "placing" ? "Placing your order…" : "Order placed"}</h3>
+              <p>{gbp(totals.total)} · Demo, no money is taken.</p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <Footer />
+    </>
+  );
+}
+
 /** Slide-out basket, shared by every page. */
 function CartDrawer() {
   const { cart, cartOpen } = useStore();
@@ -1627,7 +2359,7 @@ const paymentChoices: { id: PaymentMethod; label: string; hint: string; icon: ty
   { id: "google", label: "Google Pay", hint: "Pay with your Google wallet", icon: Smartphone },
   { id: "paypal", label: "PayPal", hint: "Pay with your PayPal account", icon: Wallet },
   { id: "bank", label: "Pay by bank", hint: "Approve in your banking app", icon: Landmark },
-  { id: "invoice", label: "Pay on invoice", hint: "Business accounts · 30-day terms", icon: FileText },
+  { id: "invoice", label: "Credit account", hint: "Approved business accounts · 30-day terms", icon: FileText },
   { id: "collection", label: "Pay on collection", hint: "Card or cash when you pick up", icon: Banknote },
 ];
 
@@ -1659,13 +2391,23 @@ const expiryValid = (value: string) => {
 };
 
 function CheckoutPage() {
-  const { cart, user } = useStore();
-  const [method, setMethod] = useState<FulfilmentMethod>("collection");
+  const { cart, user, saved: savedAll, book } = useStore();
+  // one-tap checkout: the customer's saved addresses / payment methods, with their defaults pre-selected
+  const saved = user ? savedAll[user.email] : undefined;
+  const myBook = (user && book[user.email]) || { addresses: [], payments: [] };
+  const defaults = defaultsFor(user?.email);
+  const hasSaved = !!defaults.payment || myBook.addresses.length > 0;
+  const [method, setMethod] = useState<FulfilmentMethod>(saved?.method ?? (defaults.address ? "delivery" : "collection"));
+  const [addressChoice, setAddressChoice] = useState<string>(defaults.address?.id ?? "new");
+  const [paymentChoice, setPaymentChoice] = useState<string>(defaults.payment?.id ?? "new");
+  const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
   const [payMethod, setPayMethod] = useState<PaymentMethod>("card");
   const [card, setCard] = useState({ number: "", expiry: "", cvc: "", name: "" });
   const [bank, setBank] = useState("");
   const [processing, setProcessing] = useState<null | { stage: "processing" | "approved"; text: string }>(null);
+  const [weekly, setWeekly] = useState(false);
+  const [weeklyDay, setWeeklyDay] = useState(4);
   useEffect(() => {
     document.title = "Checkout · Avellino Gelato";
     if (!user) window.location.replace("/login?next=/checkout");
@@ -1676,15 +2418,21 @@ function CheckoutPage() {
   const shortBy = method === "delivery" ? Math.max(0, DELIVERY.minTubs - totals.tubs) : 0;
   const payOptions = paymentChoices.filter((p) => (p.id !== "invoice" || user.type === "business") && (p.id !== "collection" || method === "collection"));
   const pay = payOptions.some((p) => p.id === payMethod) ? payMethod : "card";
+  // saved payment methods that fit this order (credit account = business only; pay on collection = collection only)
+  const usablePayments = myBook.payments.filter((p) => payOptions.some((o) => o.id === p.method));
+  const chosenPayment = usablePayments.find((p) => p.id === paymentChoice);
+  const savedPayment = chosenPayment ? asPayment(chosenPayment) : undefined;
+  const chosenAddress = method === "delivery" ? myBook.addresses.find((a) => a.id === addressChoice) : undefined;
   const payButton: Record<PaymentMethod, string> = {
     card: `Pay ${gbp(totals.total)}`,
     apple: `Pay ${gbp(totals.total)} with Apple Pay`,
     google: `Pay ${gbp(totals.total)} with Google Pay`,
     paypal: `Continue to PayPal · ${gbp(totals.total)}`,
     bank: `Pay ${gbp(totals.total)} by bank`,
-    invoice: `Place order on invoice · ${gbp(totals.total)}`,
+    invoice: `Place order on credit account · ${gbp(totals.total)}`,
     collection: `Place order · pay ${gbp(totals.total)} on collection`,
   };
+  const buttonText = savedPayment ? `Place order · ${gbp(totals.total)}` : payButton[pay];
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -1703,7 +2451,9 @@ function CheckoutPage() {
     // demo payment: validate the chosen method, never keep card details (only the last 4 digits)
     let payment: Payment;
     const choice = paymentChoices.find((p) => p.id === pay)!;
-    if (pay === "card") {
+    if (savedPayment) {
+      payment = savedPayment; // one-tap: the approved payment / credit account from last time
+    } else if (pay === "card") {
       const digits = card.number.replace(/\D/g, "");
       if (!luhnValid(digits)) return setError("Please check your card number.");
       if (!expiryValid(card.expiry)) return setError("Please check the card expiry date (MM/YY).");
@@ -1714,7 +2464,7 @@ function CheckoutPage() {
       if (!bank) return setError("Please choose your bank.");
       payment = { method: pay, label: "Pay by bank", detail: bank, status: "Paid" };
     } else if (pay === "invoice") {
-      payment = { method: pay, label: "Invoice", detail: "Due in 30 days", status: "Invoice due" };
+      payment = { method: pay, label: "Credit account", detail: "Invoice due in 30 days", status: "Invoice due" };
     } else if (pay === "collection") {
       payment = { method: pay, label: "Pay on collection", detail: "Card or cash at Leeds HQ", status: "Pay on collection" };
     } else {
@@ -1731,7 +2481,8 @@ function CheckoutPage() {
         contact: { name: get("name"), email: get("email"), phone: get("phone"), company: user.company },
         notes: get("notes") || undefined,
         payment,
-      });
+      }, remember);
+      if (weekly) actions.startStanding(order.lines, weeklyDay, order);
       window.location.href = `/order-confirmation?id=${order.id}`;
     };
     const waitingText: Record<PaymentMethod, string> = {
@@ -1744,7 +2495,7 @@ function CheckoutPage() {
       collection: "Placing your order…",
     };
     const approvedText = payment.status === "Paid" ? "Payment approved" : "Order placed";
-    setProcessing({ stage: "processing", text: waitingText[pay] });
+    setProcessing({ stage: "processing", text: waitingText[payment.method] });
     setTimeout(() => setProcessing({ stage: "approved", text: approvedText }), 1700);
     setTimeout(finish, 2600);
   };
@@ -1758,6 +2509,15 @@ function CheckoutPage() {
             <span className="script">Almost there</span>
             <h1>Checkout</h1>
           </div>
+          {hasSaved && cart.length > 0 && (
+            <div className="onetap-banner">
+              <Zap size={20} />
+              <div>
+                <strong>One-tap checkout</strong>
+                <span>We've selected your default {myBook.addresses.length ? "address" : "details"} and payment from your profile. Check them, then place your order — or pick another below.</span>
+              </div>
+            </div>
+          )}
           {cart.length === 0 ? (
             <div className="checkout-empty">
               <ShoppingBag size={44} />
@@ -1799,12 +2559,42 @@ function CheckoutPage() {
                   <AnimatePresence mode="wait">
                     {method === "delivery" && (
                       <motion.div key="addr" className="address-fields" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
-                        <label>Address line 1 *<input name="line1" required autoComplete="address-line1" /></label>
-                        <label>Address line 2<input name="line2" autoComplete="address-line2" /></label>
-                        <div className="field-row">
-                          <label>Town / city *<input name="city" required defaultValue="Leeds" autoComplete="address-level2" /></label>
-                          <label>Postcode *<input name="postcode" required autoComplete="postal-code" placeholder="LS12 2ER" /></label>
-                        </div>
+                        {myBook.addresses.length > 0 && (
+                          <div className="saved-options" role="radiogroup" aria-label="Delivery address">
+                            {myBook.addresses.map((a) => (
+                              <label key={a.id} className={addressChoice === a.id ? "saved-option active" : "saved-option"}>
+                                <input type="radio" name="addressChoice" checked={addressChoice === a.id} onChange={() => { setAddressChoice(a.id); setError(""); }} />
+                                <MapPin size={18} />
+                                <span>
+                                  <strong>{a.label}{a.id === defaults.address?.id && <em>Default</em>}</strong>
+                                  <small>{[a.line1, a.line2, a.city, a.postcode].filter(Boolean).join(", ")}</small>
+                                </span>
+                              </label>
+                            ))}
+                            <label className={addressChoice === "new" ? "saved-option new active" : "saved-option new"}>
+                              <input type="radio" name="addressChoice" checked={addressChoice === "new"} onChange={() => setAddressChoice("new")} />
+                              <Plus size={18} />
+                              <span><strong>Use a new address</strong></span>
+                            </label>
+                          </div>
+                        )}
+                        {chosenAddress ? (
+                          <>
+                            <input type="hidden" name="line1" value={chosenAddress.line1} />
+                            <input type="hidden" name="line2" value={chosenAddress.line2 ?? ""} />
+                            <input type="hidden" name="city" value={chosenAddress.city} />
+                            <input type="hidden" name="postcode" value={chosenAddress.postcode} />
+                          </>
+                        ) : (
+                          <>
+                            <label>Address line 1 *<input name="line1" required autoComplete="address-line1" /></label>
+                            <label>Address line 2<input name="line2" autoComplete="address-line2" /></label>
+                            <div className="field-row">
+                              <label>Town / city *<input name="city" required defaultValue="Leeds" autoComplete="address-level2" /></label>
+                              <label>Postcode *<input name="postcode" required autoComplete="postal-code" placeholder="LS12 2ER" /></label>
+                            </div>
+                          </>
+                        )}
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -1815,7 +2605,7 @@ function CheckoutPage() {
                   <div className="field-row">
                     <label>Date *<input name="date" type="date" required min={isoDate(method === "collection" ? 0 : 1)} defaultValue={isoDate(1)} key={method} /></label>
                     <label>Time slot *
-                      <select name="slot" required defaultValue="" key={`slot-${method}`}>
+                      <select name="slot" required defaultValue={saved && saved.method === method ? saved.slot : hasSaved ? (method === "collection" ? collectionSlots : deliverySlots)[0] : ""} key={`slot-${method}`}>
                         <option value="" disabled>Select a time</option>
                         {(method === "collection" ? collectionSlots : deliverySlots).map((slot) => <option key={slot}>{slot}</option>)}
                       </select>
@@ -1837,6 +2627,27 @@ function CheckoutPage() {
 
                 <fieldset className="checkout-step">
                   <legend><span>4</span> Payment</legend>
+                  {usablePayments.length > 0 && (
+                    <div className="saved-options" role="radiogroup" aria-label="Saved payment methods">
+                      {usablePayments.map((p) => (
+                        <label key={p.id} className={paymentChoice === p.id ? "saved-option active" : "saved-option"}>
+                          <input type="radio" name="paymentChoice" checked={paymentChoice === p.id} onChange={() => { setPaymentChoice(p.id); setError(""); }} />
+                          <PaymentIcon method={p.method} />
+                          <span>
+                            <strong>{p.label}{p.detail ? ` · ${p.detail}` : ""}{p.id === defaults.payment?.id && <em>Default</em>}</strong>
+                            <small>{p.method === "invoice" ? `Invoice to ${user.company ?? user.name} · 30-day terms` : p.expiry ? `Expires ${p.expiry} · approved, no need to enter it again` : "Approved — no need to enter it again"}</small>
+                          </span>
+                        </label>
+                      ))}
+                      <label className={paymentChoice === "new" ? "saved-option new active" : "saved-option new"}>
+                        <input type="radio" name="paymentChoice" checked={paymentChoice === "new"} onChange={() => setPaymentChoice("new")} />
+                        <Plus size={18} />
+                        <span><strong>Use another payment method</strong></span>
+                      </label>
+                    </div>
+                  )}
+                  {!savedPayment && (
+                  <>
                   <div className="pay-options" role="radiogroup" aria-label="Payment method">
                     {payOptions.map((p) => {
                       const Icon = p.icon;
@@ -1884,6 +2695,8 @@ function CheckoutPage() {
                       )}
                     </motion.div>
                   </AnimatePresence>
+                  </>
+                  )}
                 </fieldset>
               </div>
 
@@ -1894,13 +2707,18 @@ function CheckoutPage() {
                 <div className="summary-row"><span>{method === "collection" ? "Collection" : "Delivery"}</span><span>{totals.deliveryFee ? gbp(totals.deliveryFee) : "Free"}</span></div>
                 <div className="summary-row total"><span>Total</span><strong>{gbp(totals.total)}</strong></div>
                 <small className="vat-note">Prices include VAT. Demo prices.</small>
+                <WeeklyOptIn on={weekly} setOn={setWeekly} day={weeklyDay} setDay={setWeeklyDay} />
                 <label className="allergen-confirm">
-                  <input type="checkbox" required />
+                  <input type="checkbox" required defaultChecked={saved?.allergenOk} />
                   <span>I've read the <a href="/flavours" target="_blank" rel="noreferrer">allergen information</a> for these flavours. Not suitable for customers with a nut allergy.</span>
+                </label>
+                <label className="allergen-confirm remember-details">
+                  <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                  <span>Save my address and payment for one-tap checkout next time.</span>
                 </label>
                 {error && <p className="form-error" role="alert">{error}</p>}
                 {shortBy > 0 && <p className="form-error" role="status">Add {shortBy} more {shortBy === 1 ? "tub" : "tubs"} for delivery (minimum {DELIVERY.minTubs}).</p>}
-                <button className={`button full pay-button pay-btn-${pay}`} type="submit" disabled={shortBy > 0 || !!processing}><Lock size={17} /> {payButton[pay]}</button>
+                <button className={`button full pay-button pay-btn-${savedPayment ? savedPayment.method : pay}`} type="submit" disabled={shortBy > 0 || !!processing}>{savedPayment ? <Zap size={17} /> : <Lock size={17} />} {buttonText}</button>
                 <div className="pay-badges" aria-hidden="true"><span>VISA</span><span>Mastercard</span><span>Amex</span><span>Apple Pay</span><span>G Pay</span><span>PayPal</span></div>
                 <DemoNote />
               </aside>
@@ -1984,11 +2802,536 @@ function OrderConfirmationPage() {
   );
 }
 
+/* ───────── AI stock prediction: next week's suggested order (offered by the chat assistant) ───────── */
+
+const seasonText = (factor: number) =>
+  factor > 1 ? `Summer demand +${Math.round((factor - 1) * 100)}%` : factor < 1 ? `Winter demand ${Math.round((factor - 1) * 100)}%` : "Normal season";
+
+/* ───────── Automatic weekly replenishment ───────── */
+
+const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const deadlineText = (d: Date) => d.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const timeLeft = (ms: number) => {
+  if (ms <= 0) return "changes closed";
+  const hours = Math.floor(ms / 3600000);
+  return hours >= 24 ? `${Math.floor(hours / 24)}d ${hours % 24}h left` : `${hours}h ${Math.floor((ms % 3600000) / 60000)}m left`;
+};
+/** Re-render every 30 seconds so countdowns stay current. */
+function useNow() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+/** "Repeat this order every week" tick box + day picker, used at checkout and on approval pages. */
+function WeeklyOptIn({ on, setOn, day, setDay }: { on: boolean; setOn: (v: boolean) => void; day: number; setDay: (d: number) => void }) {
+  const { user, standing } = useStore();
+  const existing = user && standing.find((s) => s.email === user.email);
+  return (
+    <div className={on ? "weekly-optin on" : "weekly-optin"}>
+      <label className="weekly-optin-check">
+        <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />
+        <Repeat size={18} />
+        <span>
+          <strong>Repeat this order every week</strong>
+          <small>We'll remind you before each order, and you can change it until 6pm two days before.</small>
+        </span>
+      </label>
+      {on && (
+        <label className="weekly-optin-day">
+          Every
+          <select value={day} onChange={(e) => setDay(Number(e.target.value))}>
+            {weekdays.map((d, i) => <option key={d} value={i}>{d}</option>)}
+          </select>
+          {existing && <small>This replaces your current weekly order.</small>}
+        </label>
+      )}
+    </div>
+  );
+}
+
+/** Reminder banner at the top of the account page while a weekly order is coming up. */
+function WeeklyReminder() {
+  const { user, standing } = useStore();
+  const now = useNow();
+  const [preview, setPreview] = useState(false);
+  const s = user && standing.find((x) => x.email === user.email && x.active);
+  if (!user || !s) return null;
+  const deadline = editDeadline(s.nextDate);
+  const tubs = s.lines.reduce((n, l) => n + l.qty, 0);
+  const total = orderTotals(s.lines, s.details.method).total;
+  return (
+    <section className="weekly-reminder" role="status">
+      <Bell size={20} />
+      <div>
+        {s.skipNext
+          ? <strong>You're skipping {prettyDate(s.nextDate)}. Your next weekly order is {prettyDate(addDays(s.nextDate, 7))}.</strong>
+          : <strong>Reminder: your weekly order for {prettyDate(s.nextDate)} goes out soon.</strong>}
+        {!s.skipNext && (deadline.getTime() > now
+          ? <span>Change it before {deadlineText(deadline)} · {timeLeft(deadline.getTime() - now)}</span>
+          : <span>Changes are closed — this week's order is being prepared.</span>)}
+        <button className="weekly-link" onClick={() => setPreview((p) => !p)}>{preview ? "Hide" : "Preview"} reminder email</button>
+        <AnimatePresence>
+          {preview && (
+            <motion.div className="weekly-email" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
+              <small>From: Avellino Gelato · To: {user.email}</small>
+              <b>Your weekly gelato order — change it by {deadlineText(deadline)}</b>
+              <p>
+                Hi {user.name.split(" ")[0]}, your weekly order for {prettyDate(s.nextDate)} is{" "}
+                {s.lines.map((l) => `${l.qty} × ${flavourList.find((f) => f.slug === l.slug)?.name ?? l.slug}`).join(", ")} ({tubs} tubs, {gbp(total)}).
+                Need more or less? Change it in your account before the deadline. If it's right, there's nothing to do.
+              </p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </section>
+  );
+}
+
+/** The customer's weekly standing order: edit, skip, pause, cancel (account page). */
+function WeeklyOrderCard() {
+  const { user, standing, orders } = useStore();
+  const now = useNow();
+  // open when the customer has a weekly order; closed (one line) when they don't have one yet
+  const [open, setOpen] = useState(() => !!user && standing.some((x) => x.email === user.email));
+  const [day, setDay] = useState(4);
+  const [adding, setAdding] = useState("");
+  const [message, setMessage] = useState<React.ReactNode>(null);
+  if (!user) return null;
+  const s = standing.find((x) => x.email === user.email);
+  const last = orders.filter((o) => o.email === user.email).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  const status = !s ? null : !s.active ? "Paused" : s.skipNext ? "Skipping next" : "Active";
+
+  const header = (
+    <button className="suggest-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="weekly-body">
+      <span className="suggest-icon weekly"><Repeat size={22} /></span>
+      <span className="suggest-title">
+        <strong>Weekly order {status && <em className={`weekly-status ${status.split(" ")[0].toLowerCase()}`}>{status}</em>}</strong>
+        <small>{s ? `Every ${weekdays[s.weekday]} · next ${prettyDate(s.skipNext ? addDays(s.nextDate, 7) : s.nextDate)}` : "Get the same tubs automatically every week"}</small>
+      </span>
+      <ChevronDown className="orders-toggle-chevron" size={22} />
+    </button>
+  );
+
+  let body: React.ReactNode;
+  if (!s) {
+    body = (
+      <div className="suggest-empty">
+        <p>Choose a day and we'll repeat your order every week. We remind you before each one, and you can change it until 6pm two days before.</p>
+        {last ? (
+          <div className="weekly-start">
+            <label className="weekly-optin-day">Every
+              <select value={day} onChange={(e) => setDay(Number(e.target.value))}>{weekdays.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
+            </label>
+            <button className="button small" onClick={() => actions.startStanding(last.lines, day, last)}><Repeat size={16} /> Start from my last order</button>
+          </div>
+        ) : <p className="suggest-note">Place your first order, then tick "Repeat this order every week" at checkout.</p>}
+      </div>
+    );
+  } else {
+    const deadline = editDeadline(s.nextDate);
+    const locked = s.active && !s.skipNext && deadline.getTime() <= now;
+    const totals = orderTotals(s.lines, s.details.method);
+    const setLine = (slug: string, qty: number) => actions.updateStanding(s.id, { lines: s.lines.map((l) => (l.slug === slug ? { ...l, qty: Math.max(0, Math.min(99, qty)) } : l)) });
+    const run = () => {
+      const result = actions.runStanding(s.id);
+      setMessage(result.order
+        ? <>Delivery day reached: order <a href={`/order-confirmation?id=${result.order.id}`}>{result.order.id}</a> was placed ({result.order.payment?.label ?? "Card"}). Next one: {prettyDate(addDays(s.nextDate, 7))}.</>
+        : result.skipped ? <>That week was skipped, so nothing was ordered. Next one: {prettyDate(addDays(s.nextDate, 7))}.</> : null);
+    };
+    body = (
+      <>
+        {s.active && !s.skipNext && (
+          <p className={locked ? "weekly-deadline locked" : "weekly-deadline"}>
+            <Clock3 size={15} /> {locked ? "Changes are closed — this week's order is being prepared." : <>Change before <b>{deadlineText(deadline)}</b> · {timeLeft(deadline.getTime() - now)}</>}
+          </p>
+        )}
+        <ul className="weekly-lines">
+          {s.lines.map((line) => {
+            const f = flavourList.find((x) => x.slug === line.slug);
+            return f ? (
+              <li key={line.slug}>
+                <img src={fl(f.slug)} alt="" />
+                <span>{f.name}</span>
+                <span className="qty-stepper small">
+                  <button disabled={locked} onClick={() => setLine(line.slug, line.qty - 1)} aria-label={`One fewer ${f.name} tub`}><Minus size={14} /></button>
+                  <span>{line.qty}</span>
+                  <button disabled={locked} onClick={() => setLine(line.slug, line.qty + 1)} aria-label={`One more ${f.name} tub`}><Plus size={14} /></button>
+                </span>
+              </li>
+            ) : null;
+          })}
+        </ul>
+        <div className="weekly-tools">
+          <select value={adding} disabled={locked} onChange={(e) => setAdding(e.target.value)} aria-label="Add a flavour">
+            <option value="">Add a flavour…</option>
+            {flavourList.filter((f) => !s.lines.some((l) => l.slug === f.slug)).map((f) => <option key={f.slug} value={f.slug}>{f.name}</option>)}
+          </select>
+          <button className="details-button" disabled={!adding || locked} onClick={() => { actions.updateStanding(s.id, { lines: [...s.lines, { slug: adding, qty: 1 }] }); setAdding(""); }}><Plus size={14} /> Add</button>
+          <label className="weekly-optin-day">Day
+            <select value={s.weekday} onChange={(e) => actions.updateStanding(s.id, { weekday: Number(e.target.value) })}>{weekdays.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
+          </label>
+          <strong className="weekly-total">{totals.tubs} tubs · {gbp(totals.total)}</strong>
+        </div>
+        <p className="suggest-note">
+          {s.details.method === "collection" ? <MapPin size={14} /> : <Truck size={14} />}
+          {s.details.method === "collection" ? `Collect from ${contactInfo.hqName}` : `Deliver to ${s.details.address?.line1}, ${s.details.address?.postcode}`} · {s.details.slot} · {s.details.payment?.label ?? "Card"}{s.details.payment?.detail ? ` ${s.details.payment.detail}` : ""}
+        </p>
+        {s.details.method === "delivery" && totals.tubs < DELIVERY.minTubs && <p className="form-error">Delivery needs at least {DELIVERY.minTubs} tubs per order.</p>}
+        <div className="weekly-actions">
+          <button className="details-button" disabled={!s.active} onClick={() => actions.updateStanding(s.id, { skipNext: !s.skipNext })}><SkipForward size={14} /> {s.skipNext ? "Don't skip" : "Skip next week"}</button>
+          <button className="details-button" onClick={() => actions.updateStanding(s.id, { active: !s.active })}>{s.active ? <><Pause size={14} /> Pause</> : <><Play size={14} /> Resume</>}</button>
+          <button className="details-button" onClick={() => { if (window.confirm("Cancel your weekly order? You can set it up again any time.")) actions.cancelStanding(s.id); }}><Trash2 size={14} /> Cancel</button>
+        </div>
+        <div className="weekly-demo">
+          <span><Info size={14} /> Demo: on the live site this happens automatically on delivery day.</span>
+          <button className="details-button primary" onClick={run} disabled={!s.active}><Play size={14} /> Simulate delivery day</button>
+        </div>
+        {message && <p className="weekly-message">{message}</p>}
+      </>
+    );
+  }
+
+  return (
+    <section className={open ? "suggest-card open" : "suggest-card"}>
+      {header}
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div id="weekly-body" className="suggest-body" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.3 }}>
+            {body}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
+  );
+}
+
+/* ───────── My profile panel (opened from the avatar on My account) ─────────
+   Personal details, saved addresses and saved payment methods — add, edit, delete and set defaults.
+   The defaults are what one-tap checkout and the chat assistant use. */
+
+function PaymentIcon({ method, size = 18 }: { method: PaymentMethod; size?: number }) {
+  const Icon = method === "invoice" ? FileText : method === "bank" ? Landmark : method === "apple" || method === "google" ? Smartphone : method === "paypal" ? Wallet : method === "collection" ? Banknote : CreditCard;
+  return <Icon size={size} />;
+}
+
+const cardBrand = (digits: string) => (/^4/.test(digits) ? "Visa" : /^(5[1-5]|2[2-7])/.test(digits) ? "Mastercard" : /^3[47]/.test(digits) ? "Amex" : "Card");
+const ukPostcode = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/;
+const deliversTo = (postcode: string) => DELIVERY.postcodePrefixes.some((p) => postcode.toUpperCase().startsWith(p) && /\d/.test(postcode.toUpperCase()[p.length] ?? ""));
+
+/** A section of the profile panel with a title and an optional action on the right. */
+function ProfileSection({ icon, title, action, children }: { icon: React.ReactNode; title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="pp-section">
+      <div className="pp-section-head">
+        <h3>{icon} {title}</h3>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function PersonalDetails() {
+  const { user } = useStore();
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ name: "", email: "", phone: "", company: "" });
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  if (!user) return null;
+  const start = () => {
+    setForm({ name: user.name, email: user.email, phone: user.phone, company: user.company ?? "" });
+    setError("");
+    setEditing(true);
+  };
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    const problem = actions.updateProfile(form);
+    if (problem) return setError(problem);
+    setEditing(false);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  };
+  return (
+    <ProfileSection icon={<UserRound size={18} />} title="Personal details" action={!editing && <button className="pp-link" onClick={start}><Pencil size={14} /> Edit</button>}>
+      {editing ? (
+        <form className="pp-form" onSubmit={save}>
+          <label>Full name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoComplete="name" required /></label>
+          {user.type === "business" && <label>Company<input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} autoComplete="organization" /></label>}
+          <label>Email<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="email" required /></label>
+          <label>Phone<input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} autoComplete="tel" required /></label>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="pp-form-actions">
+            <button type="submit" className="pp-save">Save changes</button>
+            <button type="button" className="pp-cancel" onClick={() => setEditing(false)}>Cancel</button>
+          </div>
+        </form>
+      ) : (
+        <ul className="pp-details">
+          <li><UserRound size={16} /><span><small>Name</small>{user.name}</span></li>
+          {user.company && <li><Building2 size={16} /><span><small>Company</small>{user.company}</span></li>}
+          <li><Mail size={16} /><span><small>Email</small>{user.email}</span></li>
+          <li><Phone size={16} /><span><small>Phone</small>{user.phone}</span></li>
+          {saved && <li className="pp-ok"><Check size={16} /> Saved</li>}
+        </ul>
+      )}
+    </ProfileSection>
+  );
+}
+
+type AddressDraft = { id?: string; label: string; line1: string; line2: string; city: string; postcode: string; makeDefault: boolean };
+
+function SavedAddresses() {
+  const { user, book } = useStore();
+  const [draft, setDraft] = useState<AddressDraft | null>(null);
+  const [error, setError] = useState("");
+  if (!user) return null;
+  const b = book[user.email] ?? { addresses: [], payments: [] };
+  const defaultId = b.defaultAddress ?? b.addresses[0]?.id;
+  const open = (a?: SavedAddress) => {
+    setError("");
+    setDraft(a ? { id: a.id, label: a.label, line1: a.line1, line2: a.line2 ?? "", city: a.city, postcode: a.postcode, makeDefault: a.id === defaultId } : { label: b.addresses.length ? "" : "Main address", line1: "", line2: "", city: "Leeds", postcode: "", makeDefault: b.addresses.length === 0 });
+  };
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draft) return;
+    const postcode = draft.postcode.toUpperCase().trim();
+    if (!draft.line1.trim() || !draft.city.trim()) return setError("Please fill in the address and town.");
+    if (!ukPostcode.test(postcode)) return setError("Please enter a valid UK postcode, e.g. LS12 2ER.");
+    actions.saveAddress({ id: draft.id, label: draft.label.trim() || "Address", line1: draft.line1.trim(), line2: draft.line2.trim() || undefined, city: draft.city.trim(), postcode }, draft.makeDefault);
+    setDraft(null);
+  };
+  return (
+    <ProfileSection icon={<MapPin size={18} />} title="Saved addresses" action={!draft && <button className="pp-link" onClick={() => open()}><Plus size={14} /> Add address</button>}>
+      {b.addresses.length === 0 && !draft && <p className="pp-empty">No saved addresses yet. Add one for faster delivery orders.</p>}
+      <ul className="pp-cards">
+        {b.addresses.map((a) => (
+          <li key={a.id} className={a.id === defaultId ? "pp-card default" : "pp-card"}>
+            <div className="pp-card-main">
+              <strong>{a.label} {a.id === defaultId && <em>Default</em>}</strong>
+              <span>{[a.line1, a.line2, a.city, a.postcode].filter(Boolean).join(", ")}</span>
+              {!deliversTo(a.postcode) && <small className="pp-warn">Outside our delivery area (Leeds LS only) — use collection</small>}
+            </div>
+            <div className="pp-card-actions">
+              {a.id !== defaultId && <button onClick={() => actions.setDefaultAddress(a.id)}>Set as default</button>}
+              <button onClick={() => open(a)}><Pencil size={13} /> Edit</button>
+              <button className="danger" onClick={() => { if (window.confirm(`Delete "${a.label}"?`)) actions.deleteAddress(a.id); }}><Trash2 size={13} /> Delete</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {draft && (
+        <form className="pp-form boxed" onSubmit={save}>
+          <h4>{draft.id ? "Edit address" : "New address"}</h4>
+          <label>Name for this address<input value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} placeholder="e.g. Shop, Warehouse, Home" /></label>
+          <label>Address line 1 *<input value={draft.line1} onChange={(e) => setDraft({ ...draft, line1: e.target.value })} autoComplete="address-line1" required /></label>
+          <label>Address line 2<input value={draft.line2} onChange={(e) => setDraft({ ...draft, line2: e.target.value })} autoComplete="address-line2" /></label>
+          <div className="pp-row">
+            <label>Town / city *<input value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })} autoComplete="address-level2" required /></label>
+            <label>Postcode *<input value={draft.postcode} onChange={(e) => setDraft({ ...draft, postcode: e.target.value })} autoComplete="postal-code" placeholder="LS12 2ER" required /></label>
+          </div>
+          <label className="pp-check"><input type="checkbox" checked={draft.makeDefault} onChange={(e) => setDraft({ ...draft, makeDefault: e.target.checked })} /> Use as my default address</label>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="pp-form-actions">
+            <button type="submit" className="pp-save">{draft.id ? "Save address" : "Add address"}</button>
+            <button type="button" className="pp-cancel" onClick={() => setDraft(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
+    </ProfileSection>
+  );
+}
+
+type PaymentDraft = { id?: string; method: PaymentMethod; number: string; expiry: string; holder: string; paypal: string; bank: string; makeDefault: boolean; detail?: string; label?: string };
+
+function SavedPayments() {
+  const { user, book } = useStore();
+  const [draft, setDraft] = useState<PaymentDraft | null>(null);
+  const [error, setError] = useState("");
+  if (!user) return null;
+  const b = book[user.email] ?? { addresses: [], payments: [] };
+  const defaultId = b.defaultPayment ?? b.payments[0]?.id;
+  const types = paymentChoices.filter((p) => p.id !== "collection" && (p.id !== "invoice" || user.type === "business"));
+  const open = (p?: SavedPayment) => {
+    setError("");
+    setDraft(p
+      ? { id: p.id, method: p.method, number: "", expiry: p.expiry ?? "", holder: p.holder ?? "", paypal: p.method === "paypal" ? p.detail ?? "" : "", bank: p.method === "bank" ? p.detail ?? "" : "", makeDefault: p.id === defaultId, detail: p.detail, label: p.label }
+      : { method: "card", number: "", expiry: "", holder: user.name, paypal: user.email, bank: "", makeDefault: b.payments.length === 0 });
+  };
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draft) return;
+    const base = { method: draft.method, status: draft.method === "invoice" ? ("Invoice due" as const) : ("Paid" as const) };
+    let entry: Omit<SavedPayment, "id"> & { id?: string };
+    if (draft.method === "card") {
+      if (!expiryValid(draft.expiry)) return setError("Please check the expiry date (MM/YY).");
+      if (!draft.holder.trim()) return setError("Please enter the name on the card.");
+      if (draft.id) {
+        entry = { ...base, id: draft.id, label: draft.label ?? "Card", detail: draft.detail, expiry: draft.expiry, holder: draft.holder.trim() };
+      } else {
+        const digits = draft.number.replace(/\D/g, "");
+        if (!luhnValid(digits)) return setError("Please check the card number.");
+        entry = { ...base, label: cardBrand(digits), detail: `•••• ${digits.slice(-4)}`, expiry: draft.expiry, holder: draft.holder.trim() };
+      }
+    } else if (draft.method === "paypal") {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.paypal.trim())) return setError("Please enter your PayPal email.");
+      entry = { ...base, id: draft.id, label: "PayPal", detail: draft.paypal.trim() };
+    } else if (draft.method === "bank") {
+      if (!draft.bank) return setError("Please choose your bank.");
+      entry = { ...base, id: draft.id, label: "Pay by bank", detail: draft.bank };
+    } else if (draft.method === "invoice") {
+      entry = { ...base, id: draft.id, label: "Credit account", detail: "Invoice due in 30 days" };
+    } else {
+      entry = { ...base, id: draft.id, label: draft.method === "apple" ? "Apple Pay" : "Google Pay" };
+    }
+    actions.savePayment(entry, draft.makeDefault);
+    setDraft(null);
+  };
+  return (
+    <ProfileSection icon={<CreditCard size={18} />} title="Payment methods" action={!draft && <button className="pp-link" onClick={() => open()}><Plus size={14} /> Add payment</button>}>
+      {b.payments.length === 0 && !draft && <p className="pp-empty">No saved payment methods yet. Add one for one-tap checkout.</p>}
+      <ul className="pp-cards">
+        {b.payments.map((p) => (
+          <li key={p.id} className={p.id === defaultId ? "pp-card has-icon default" : "pp-card has-icon"}>
+            <span className="pp-pay-icon"><PaymentIcon method={p.method} /></span>
+            <div className="pp-card-main">
+              <strong>{p.label}{p.detail ? ` · ${p.detail}` : ""} {p.id === defaultId && <em>Default</em>}</strong>
+              <span>{p.method === "invoice" ? `Approved credit account · 30-day terms` : p.expiry ? `Expires ${p.expiry}${p.holder ? ` · ${p.holder}` : ""}` : "Approved for one-tap orders"}</span>
+            </div>
+            <div className="pp-card-actions">
+              {p.id !== defaultId && <button onClick={() => actions.setDefaultPayment(p.id)}>Set as default</button>}
+              {p.method !== "apple" && p.method !== "google" && p.method !== "invoice" && <button onClick={() => open(p)}><Pencil size={13} /> Edit</button>}
+              <button className="danger" onClick={() => { if (window.confirm(`Remove ${p.label}${p.detail ? ` ${p.detail}` : ""}?`)) actions.deletePayment(p.id); }}><Trash2 size={13} /> Delete</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {draft && (
+        <form className="pp-form boxed" onSubmit={save}>
+          <h4>{draft.id ? `Edit ${draft.label ?? "payment method"}` : "New payment method"}</h4>
+          {!draft.id && (
+            <div className="pp-types" role="radiogroup" aria-label="Payment type">
+              {types.map((t) => {
+                const Icon = t.icon;
+                return (
+                  <button type="button" key={t.id} className={draft.method === t.id ? "active" : ""} onClick={() => { setDraft({ ...draft, method: t.id }); setError(""); }} aria-pressed={draft.method === t.id}>
+                    <Icon size={16} /> {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {draft.method === "card" && (
+            <>
+              {draft.id
+                ? <p className="pp-note">{draft.label} {draft.detail} — to use a different card, add a new one.</p>
+                : <label>Card number *<input inputMode="numeric" autoComplete="cc-number" placeholder="1234 5678 9012 3456" value={draft.number} onChange={(e) => setDraft({ ...draft, number: formatCardNumber(e.target.value) })} /></label>}
+              <div className="pp-row">
+                <label>Expiry *<input inputMode="numeric" autoComplete="cc-exp" placeholder="MM/YY" value={draft.expiry} onChange={(e) => setDraft({ ...draft, expiry: formatExpiry(e.target.value) })} /></label>
+                <label>Name on card *<input autoComplete="cc-name" value={draft.holder} onChange={(e) => setDraft({ ...draft, holder: e.target.value })} /></label>
+              </div>
+              <p className="pp-note"><ShieldCheck size={14} /> Demo: test card 4242 4242 4242 4242. Only the last 4 digits are kept — on the live site the card is stored by the payment provider.</p>
+            </>
+          )}
+          {draft.method === "paypal" && <label>PayPal email *<input type="email" value={draft.paypal} onChange={(e) => setDraft({ ...draft, paypal: e.target.value })} /></label>}
+          {draft.method === "bank" && (
+            <label>Your bank *
+              <select value={draft.bank} onChange={(e) => setDraft({ ...draft, bank: e.target.value })}>
+                <option value="" disabled>Select your bank</option>
+                {ukBanks.map((bank) => <option key={bank}>{bank}</option>)}
+              </select>
+            </label>
+          )}
+          {(draft.method === "apple" || draft.method === "google") && <p className="pp-note"><Smartphone size={14} /> You'll confirm each payment with {draft.method === "apple" ? "Face ID / Touch ID" : "your Google wallet"}.</p>}
+          {draft.method === "invoice" && <p className="pp-note"><FileText size={14} /> Orders are invoiced to {user.company ?? user.name}, payable within 30 days by bank transfer.</p>}
+          <label className="pp-check"><input type="checkbox" checked={draft.makeDefault} onChange={(e) => setDraft({ ...draft, makeDefault: e.target.checked })} /> Use as my default payment</label>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="pp-form-actions">
+            <button type="submit" className="pp-save">{draft.id ? "Save changes" : "Add payment method"}</button>
+            <button type="button" className="pp-cancel" onClick={() => setDraft(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
+    </ProfileSection>
+  );
+}
+
+/** How one-tap orders are fulfilled by default: collect, or deliver to the default address. */
+function OneTapPreference() {
+  const { user, saved, book } = useStore();
+  if (!user) return null;
+  const prefs = saved[user.email];
+  const { address, payment } = defaultsFor(user.email);
+  void book; // re-render when the book changes
+  const method: FulfilmentMethod = prefs?.method === "collection" || !address ? "collection" : "delivery";
+  const choose = (m: FulfilmentMethod) => actions.setOneTapMethod(m, (m === "collection" ? collectionSlots : deliverySlots)[0]);
+  return (
+    <ProfileSection icon={<Zap size={18} />} title="One-tap checkout">
+      <p className="pp-note">Checkout and the chat assistant use your defaults, so ordering takes one tap.</p>
+      <div className="pp-types two">
+        <button type="button" className={method === "collection" ? "active" : ""} onClick={() => choose("collection")}><MapPin size={16} /> Collect from HQ</button>
+        <button type="button" className={method === "delivery" ? "active" : ""} disabled={!address} onClick={() => choose("delivery")}><Truck size={16} /> Deliver to default address</button>
+      </div>
+      <p className="pp-summary">
+        {method === "delivery" && address ? `Deliver to ${address.label} (${address.line1}, ${address.postcode})` : `Collect from ${contactInfo.hqName}`}
+        {" · "}
+        {payment ? `${payment.label}${payment.detail ? ` ${payment.detail}` : ""}` : "add a payment method to turn on one-tap"}
+      </p>
+    </ProfileSection>
+  );
+}
+
+/** Slide-out "My profile" panel. */
+function ProfilePanel({ open, onClose, onLogout }: { open: boolean; onClose: () => void; onLogout: () => void }) {
+  const { user } = useStore();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+  if (!user) return null;
+  return (
+    <AnimatePresence>
+      {open && (
+        <>
+          <motion.div className="drawer-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+          <motion.aside className="profile-panel" role="dialog" aria-label="My profile" initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }} transition={{ type: "spring", stiffness: 320, damping: 34 }} data-lenis-prevent>
+            <div className="pp-head">
+              <span className="pp-avatar">{user.name.charAt(0).toUpperCase()}</span>
+              <div>
+                <strong>{user.name}</strong>
+                <small>{user.type === "business" ? <><Building2 size={13} /> Business account</> : <><UserRound size={13} /> Personal account</>}</small>
+              </div>
+              <button className="icon-button" onClick={onClose} aria-label="Close profile"><X /></button>
+            </div>
+            <div className="pp-body">
+              <PersonalDetails />
+              <SavedAddresses />
+              <SavedPayments />
+              <OneTapPreference />
+              <button className="logout-button pp-logout" onClick={onLogout}><LogOut size={17} /> Log out</button>
+            </div>
+          </motion.aside>
+        </>
+      )}
+    </AnimatePresence>
+  );
+}
+
 function AccountPage() {
   const { user, orders } = useStore();
+  const [ordersOpen, setOrdersOpen] = useState(false);
+  const loggingOut = useRef(false); // logging out goes home, not to the login page
+  const [profileOpen, setProfileOpen] = useState(false);
+  const logout = () => { loggingOut.current = true; actions.logOut(); window.location.replace("/"); };
   useEffect(() => {
     document.title = "My account · Avellino Gelato";
-    if (!user) window.location.replace("/login?next=/account");
+    if (!user && !loggingOut.current) window.location.replace("/login?next=/account");
   }, [user]);
   if (!user) return null;
   const mine = orders.filter((o) => o.email === user.email);
@@ -1998,24 +3341,30 @@ function AccountPage() {
       <main className="inner-page account-page">
         <section className="container account-wrap">
           <div className="account-head">
-            <div>
+            <div className="account-title">
               <span className="script">Welcome back</span>
               <h1>{user.name.split(" ")[0]}'s <Stroked>account.</Stroked></h1>
             </div>
-            <button className="button button-outline" onClick={() => { actions.logOut(); window.location.href = "/"; }}><LogOut size={18} /> Log out</button>
+            <button className="avatar-button" onClick={() => setProfileOpen(true)} aria-label="Open my profile: personal details, addresses and payment methods" title="My profile">
+              <span>{user.name.charAt(0).toUpperCase()}</span>
+              <small>My profile</small>
+            </button>
           </div>
-          <div className="account-grid">
-            <aside className="profile-card">
-              <span className="profile-avatar">{user.name.charAt(0).toUpperCase()}</span>
-              <h2>{user.name}</h2>
-              <p className="profile-type">{user.type === "business" ? <><Building2 size={15} /> Business account</> : <><UserRound size={15} /> Personal account</>}</p>
-              {user.company && <p><strong>{user.company}</strong></p>}
-              <p>{user.email}</p>
-              <p>{user.phone}</p>
-              <a className="button full" href="/flavours">Order tubs <ArrowRight size={18} /></a>
-            </aside>
+          <div className="account-grid single">
             <div className="orders-list">
-              <h2>My orders</h2>
+              <WeeklyReminder />
+              <WeeklyOrderCard />
+              <button className={ordersOpen ? "orders-toggle open" : "orders-toggle"} onClick={() => setOrdersOpen((o) => !o)} aria-expanded={ordersOpen} aria-controls="my-orders">
+                <span className="orders-toggle-icon"><Package size={22} /></span>
+                <span className="orders-toggle-text">
+                  <strong>My orders</strong>
+                  <small>{mine.length === 0 ? "No orders yet" : `${mine.length} ${mine.length === 1 ? "order" : "orders"} · ${ordersOpen ? "click to hide" : "click to view"}`}</small>
+                </span>
+                <ChevronDown className="orders-toggle-chevron" size={22} />
+              </button>
+              <AnimatePresence initial={false}>
+              {ordersOpen && (
+              <motion.div id="my-orders" className="orders-panel" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.3 }}>
               {mine.length === 0 ? (
                 <div className="checkout-empty small">
                   <ShoppingBag size={36} />
@@ -2039,10 +3388,14 @@ function AccountPage() {
                   </motion.article>
                 ))
               )}
+              </motion.div>
+              )}
+              </AnimatePresence>
             </div>
           </div>
         </section>
       </main>
+      <ProfilePanel open={profileOpen} onClose={() => setProfileOpen(false)} onLogout={logout} />
       <Footer />
     </>
   );
@@ -2090,6 +3443,10 @@ export default function App() {
   if (path.startsWith("/checkout")) return <CheckoutPage />;
   if (path.startsWith("/order-confirmation")) return <OrderConfirmationPage />;
   if (path.startsWith("/account")) return <AccountPage />;
+  if (path.startsWith("/tub-labels")) return <TubLabelsPage />;
+  if (path.startsWith("/reorder/")) return <ReorderApprovalPage orderId={path.split("/")[2] ?? ""} />;
+  if (path.startsWith("/suggested-order")) return <ReorderApprovalPage suggested />;
+  if (path.startsWith("/tub/")) return <TubOrderPage slug={path.split("/")[2] ?? ""} />;
   if (path.startsWith("/flavours/") && path.split("/")[2]) return <FlavourDetailPage slug={path.split("/")[2]} />;
   if (page) return <SimplePage type={page} />;
 
@@ -2111,10 +3468,13 @@ export default function App() {
         <Outlets />
         <ContactNewsletter />
       </main>
-      <a className="whatsapp" href={contactInfo.whatsapp} target="_blank" rel="noreferrer" aria-label="Chat with Avellino Gelato on WhatsApp">
-        <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" /></svg>
-      </a>
       <Footer />
     </>
+  );
+}
+
+function WhatsAppIcon({ size = 30 }: { size?: number }) {
+  return (
+        <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" /></svg>
   );
 }
