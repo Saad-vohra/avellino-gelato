@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import Lenis from "lenis";
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -52,7 +52,6 @@ import {
   Banknote,
   LoaderCircle,
   ShieldCheck,
-  QrCode,
   ScanLine,
   Printer,
   ChevronDown,
@@ -67,14 +66,16 @@ import {
   Pencil,
 } from "lucide-react";
 import QRCode from "qrcode";
-import { actions, addDays, bookFor, defaultsFor, DELIVERY, editDeadline, gbp, getState, orderTotals, suggestOrder, tubCount, TUB, useStore } from "./store";
-import type { AccountType, CartLine, DeliveryAddress, FulfilmentMethod, Order, Payment, PaymentMethod, SavedAddress, SavedPayment } from "./store";
+import { actions, addDays, cartTotals, defaultsFor, DELIVERY, editDeadline, gbp, getState, orderTotals, suggestOrder, tubCount, TUB, useStore } from "./store";
+import type { AccountType, CartLine, Customer, DeliveryAddress, FulfilmentMethod, Order, Payment, PaymentMethod, SavedAddress, SavedPayment } from "./store";
+import { fl, flavourAllergenAdvice, flavourDetails, flavourFamilies, flavourList, flavourMayContain, img, pickFlavours } from "./catalog";
+import type { FlavourFamily } from "./catalog";
+import { Breadcrumbs, BuyBox, CartPage, DeliveryProgress, DiscountBox, OrderTimeline, Rating, RecentlyViewed, Reviews, SearchOverlay, ShopPage, WishlistPage } from "./shop";
+import { IngredientText, Stroked } from "./ui";
 import "swiper/css";
 import "swiper/css/effect-fade";
 import "swiper/css/navigation";
 import "swiper/css/pagination";
-
-const img = (file: string) => `${import.meta.env.BASE_URL}images/${file}`;
 
 const photos = {
   heroCone: img("cone-hero.webp"),
@@ -100,98 +101,6 @@ const toppings = {
   wafer: img("topping-waffle.webp"),
   chocolate: img("topping-chocolate.webp"),
 };
-
-type FlavourFamily = "Fruity" | "Chocolate & Nutty" | "Cookies & Treats" | "Creamy Classics";
-
-type Flavour = {
-  slug: string;
-  name: string;
-  family: FlavourFamily;
-  note: string;
-  colour: string;
-  ink: string;
-  meters: [number, number, number];
-  badge?: string;
-};
-
-/** Avellino Gelato's flavour photos live in public/images/flavours/<slug>.webp */
-const fl = (slug: string) => img(`flavours/${slug}.webp`);
-
-const flavourFamilies: FlavourFamily[] = ["Fruity", "Chocolate & Nutty", "Cookies & Treats", "Creamy Classics"];
-
-const flavourList: Flavour[] = [
-  { slug: "alphonso-mango", name: "Alphonso Mango", family: "Fruity", note: "Sweet Alphonso mango churned into silky gelato — sunshine in a scoop.", colour: "#ffc94a", ink: "#5a3410", meters: [72, 82, 8], badge: "Seasonal" },
-  { slug: "blueberry", name: "Blueberry", family: "Fruity", note: "Plump blueberries rippled through a smooth, creamy base.", colour: "#c9b8f2", ink: "#3b2466", meters: [70, 72, 10] },
-  { slug: "cherry-amarena", name: "Cherry Amarena", family: "Fruity", note: "Italian amarena cherries folded through sweet cream gelato.", colour: "#f7c1d4", ink: "#5e1630", meters: [78, 76, 12] },
-  { slug: "lemon", name: "Lemon", family: "Fruity", note: "Bright, zesty and refreshing — a clean, citrusy scoop.", colour: "#fff09a", ink: "#5a4a10", meters: [60, 64, 4] },
-  { slug: "pineapple", name: "Pineapple", family: "Fruity", note: "Tropical, tangy and juicy, like summer on a spoon.", colour: "#ffe27a", ink: "#5a4410", meters: [58, 70, 6] },
-  { slug: "raspberry-ripple", name: "Raspberry Ripple", family: "Fruity", note: "Classic vanilla with a ribbon of tangy raspberry sauce.", colour: "#f6b6c5", ink: "#62182c", meters: [80, 74, 6], badge: "Classic" },
-  { slug: "strawberry", name: "Strawberry", family: "Fruity", note: "Ripe strawberries in a smooth, artisanal gelato.", colour: "#f9b8c7", ink: "#62182c", meters: [74, 76, 10] },
-  { slug: "wild-berry", name: "Wild Berry", family: "Fruity", note: "A deep, jammy mix of forest berries with a fruity tang.", colour: "#6e2a52", ink: "#ffe8f1", meters: [66, 70, 12] },
-  { slug: "chocolate", name: "Chocolate", family: "Chocolate & Nutty", note: "Rich, smooth cocoa gelato for true chocolate lovers.", colour: "#7a4a33", ink: "#fff7ca", meters: [88, 70, 6] },
-  { slug: "chocolate-ferrero", name: "Chocolate Ferrero", family: "Chocolate & Nutty", note: "Ferrero Rocher inspired hazelnut and chocolate.", colour: "#5b3424", ink: "#fff7ca", meters: [90, 74, 60], badge: "Fan favourite" },
-  { slug: "hazelnut-white-bueno", name: "Hazelnut White Bueno", family: "Chocolate & Nutty", note: "Smooth white chocolate and roasted hazelnut.", colour: "#e3c9a6", ink: "#4f321c", meters: [88, 76, 56], badge: "New" },
-  { slug: "pistachio", name: "Pistachio", family: "Chocolate & Nutty", note: "Select Sicilian pistachios in creamy, nutty gelato.", colour: "#d3e9a8", ink: "#3f3a12", meters: [86, 62, 40], badge: "Bestseller" },
-  { slug: "mint-chocolate-chip", name: "Mint Chocolate Chip", family: "Chocolate & Nutty", note: "Cool, fresh mint loaded with dark chocolate chips.", colour: "#bfeedd", ink: "#1f4a3c", meters: [78, 66, 48] },
-  { slug: "coconut-raffaello", name: "Coconut Raffaello", family: "Chocolate & Nutty", note: "Coconut, creamy white chocolate and a hint of almond.", colour: "#f4efe6", ink: "#4f3a2c", meters: [90, 72, 30] },
-  { slug: "biscoff", name: "Biscoff", family: "Cookies & Treats", note: "Caramelised Biscoff biscuit swirled through creamy gelato.", colour: "#e7b97f", ink: "#4f2c12", meters: [84, 80, 52], badge: "Bestseller" },
-  { slug: "brownie-fudge", name: "Brownie Fudge", family: "Cookies & Treats", note: "Dark chocolate gelato with fudgy brownie pieces.", colour: "#b98763", ink: "#3a2010", meters: [86, 80, 62] },
-  { slug: "cookie-and-cream", name: "Cookie and Cream", family: "Cookies & Treats", note: "Vanilla cream loaded with crunchy chocolate cookie pieces.", colour: "#e9e4dc", ink: "#33261c", meters: [84, 72, 58] },
-  { slug: "bubblegum-blue", name: "Bubblegum Blue", family: "Cookies & Treats", note: "Sweet, nostalgic bubblegum in a bright blue scoop.", colour: "#9fe3f5", ink: "#0f3d52", meters: [72, 86, 4], badge: "Kids' pick" },
-  { slug: "luxury-vanilla", name: "Luxury Vanilla", family: "Creamy Classics", note: "Made with real vanilla pods — smooth and creamy.", colour: "#fbf1d6", ink: "#4f3a1c", meters: [92, 70, 4], badge: "Classic" },
-  { slug: "coffee-latte", name: "Coffee Latte", family: "Creamy Classics", note: "Smooth latte gelato with a rich, roasted coffee kick.", colour: "#d9b892", ink: "#3d2514", meters: [86, 64, 8] },
-  { slug: "salted-caramel", name: "Salted Caramel", family: "Creamy Classics", note: "Buttery caramel balanced with a pinch of sea salt.", colour: "#e9b56a", ink: "#4a2a0c", meters: [88, 82, 10], badge: "Bestseller" },
-  { slug: "honeycomb", name: "Honeycomb", family: "Creamy Classics", note: "Creamy vanilla with crunchy honey biscuit pieces.", colour: "#f3d58e", ink: "#4f3610", meters: [84, 80, 54] },
-  { slug: "rose", name: "Rose", family: "Creamy Classics", note: "Delicate rose essence — like Rooh Afza in gelato form.", colour: "#f9c9d4", ink: "#5e2236", meters: [80, 70, 4] },
-];
-
-/** Official descriptions and ingredient lists supplied by Avellino Gelato (allergens in CAPITALS are shown in bold). */
-const flavourDetails: Record<string, { description: string; ingredients: string }> = {
-  "alphonso-mango": { description: "Bright and velvety, this mango gelato captures the pure sweetness of ripe fruit, crafted with Italian artistry for a taste of effortless elegance.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK), dextrose, sugar, glucose syrup, mango alphonso puree 15%, water, acid (malic acid, citric acid) colours (tumeric, caramel (E150c), carotenes), flavourings, thickeners, (agar-agar, pectin)" },
-  "biscoff": { description: "Our Biscoff Gelato combines creamy caramelized goodness with the irresistible crunch of Biscoff biscuit crumbs. Smooth, spiced, and indulgently sweet, it’s the perfect treat for cookie butter lovers.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK), caramel (glucose syrup, caramel (sugar, water) natural flavouring, flavourings water, sugar, thickener (agar-agar) modified starch, colour ( caramel (E150c) cinnamon powder," },
-  "blueberry": { description: "Delight in the vibrant taste of our Blueberry Gelato, bursting with the natural sweetness and tartness of ripe blueberries. Smooth, creamy, and refreshingly fruity, it’s a perfect balance of summer flavor in every scoop.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),Sugar, Dextrose, glucose syrup, frozen blueberries (15%), water, acidifier: citric acid, concentrated blueberry juice (6%), colours: caramel (E150c), anthocyanins, indigotine, flavourings, thickeners: pectin, tara gum." },
-  "brownie-fudge": { description: "Our Brownie Fudge Gelato is a luxurious marriage of rich dark chocolate gelato infused with chewy velvety pockets of baked fudge brownie pieces.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),Sugar, Dextrose, glucose syrup, Cocoa, rapeseed oil, cocoa biscuits (WHEAT flour, palm vegetable fat, sugar, cocoa, raising agent sodium bicarbonate, salt);emulsifier SOY lecithin." },
-  "bubblegum-blue": { description: "Bubble Gum Gelato, Playful yet sophisticated. The product aims to evoke a sense of nostalgia and joy for consumers of all ages, offering a unique and eye-catching treat for gelato shops.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),Sugar, Dextrose, glucose syrup, modified starch, flavourings, colour (patent blue V)." },
-  "cherry-amarena": { description: "Our Cherry Amarena Gelato is crafted with ripe, juicy cherries blended into a creamy base, complete with real cherry pieces for a natural texture. Bright, fruity, and refreshingly sweet, it’s summer in every scoop.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK), sour cherries, glucose syrup, water, acid: citric acid, acidity regulator sodium citrate, flavours, modified starch, colours: azorubine, sulphite ammonia caramel; preservative potassium sorbate." },
-  "chocolate": { description: "Rich and indulgent chocolate, blending intense cocoa flavour with a velvety smooth texture.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),Sugar, Dextrose, glucose syrup, low fat cocoa powder, 60%, vegetable oils, (rapeseed, sunflower), vegetable fat, emulsifier ( SOYBEAN lecithin) cocoa paste, flavourings cocoa extract, salt," },
-  "chocolate-ferrero": { description: "A rich, Ferrero Rocher inspired paste featuring creamy hazelnut and chocolate notes.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),Sugar, Dextrose, glucose syrup,hazelnut paste, low fat cocoa powder, vegetable oils (rapeseed, sunflower), vegetable fat (palm), emulsifier (SOYBEAN lecithin), flavourings, salt." },
-  "coconut-raffaello": { description: "Our Coconut Raffaello Gelato captures the tropical sweetness of coconut blended with creamy white chocolate and hints of almond. Luxuriously smooth and delicately nutty, it’s inspired by the classic Raffaello treat.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),Sugar, dextrose, rapeseed oil, coconut flakes, caramelised almonds pieces, whey powder (MILK), whole milk powder (MILK), emulsifiers: SOY lecithyn, flavours, cocoa butter (MILK), iodized salt." },
-  "coffee-latte": { description: "Our Coffee Latte Gelato blends the bold aroma of freshly brewed coffee with the smooth richness of creamy milk. Perfectly balanced and velvety, it’s a refreshing pick-me-up for coffee lovers.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK), Sugar, Glucose syrup, coffee extract, colorant: sulphite ammonia caramel, modified starch, flavor, acidity regulator: tartaric acid, preservative potassium sorbate, whole MILK powder." },
-  "cookie-and-cream": { description: "Our Cookie Cream Gelato combines smooth, velvety cream with crunchy cookie pieces for the perfect balance of texture and flavor. Rich, indulgent, and irresistibly creamy, it’s a timeless favorite for cookie lovers.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),Sugar, dextrose, maltodextrine, cream powder (MILK), natural flavourings." },
-  "hazelnut-white-bueno": { description: "Indulge in our White Hazelnut Bueno Gelato, a luxuriously creamy blend of smooth white chocolate and roasted hazelnut.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM, dextrose, sugar, glucose syrup, HAZELNUT paste, CREAM powder, flavourings, cocoa butter, emulsifier (SOYBEAN lecithin). vegetable fat (palm)" },
-  "honeycomb": { description: "Our Honeycomb Gelato is a golden blend of creamy vanilla and crunchy honey biscuit pieces.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),vegetable oil (rapeseed, sunflower), biscuits (WHEAT flour, sugar, cocoa, palm oil, whole MILK powder), HAZELNUT paste, cocoa, whole MILK powder, maltodextrin, WHEAT starch, WHEAT gluten, emulsifiers: polyglycerol polyricinoleate, soy lecithin; flavors." },
-  "lemon": { description: "Our Lemon Gelato is a refreshing burst of citrus made with real lemon juice and zest. Smooth, tangy, and perfectly balanced, it delivers a bright, zesty flavor that awakens the senses.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),Sugar, Dextrose, glucose syrup, glucose syrup, lemon juice concentrate, acid: citric acid, modified starch, acidity regulator: sodium citrate, preservative potassium sorbate, natural lemon flavour with other natural flavours." },
-  "luxury-vanilla": { description: "Crafted with real vanilla pods, this gelato reveals a smooth creamy texture and the quiet depth of true Italian refinement.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),Sugar, Dextrose, glucose syrup, water, flavourings, salt, ground vanilla pods, colour (E150c) thickeners, ( agar agar, pectin) natural flavour, vanilla extract." },
-  "mint-chocolate-chip": { description: "Our Mint Chocolate Chip Gelato combines cool, refreshing mint with rich, crunchy chocolate pieces. Smooth, creamy, and delightfully indulgent, it’s a classic treat for mint lovers.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK), Sugar, Dextrose, glucose syrup, natural flavouring, modified starch, natural mint flavouring, colours: brilliant blue FCF. dark chocolate chips (SOY)" },
-  "pineapple": { description: "Our Pineapple Gelato is a refreshing tropical treat made with juicy, sun-ripened pineapples. Smooth, tangy, and naturally sweet, it delivers a bright burst of island flavor in every creamy spoonful.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),frozen pineapple, concentrated juice of pineapple, glucose syrup, acidifier: citric acid, water, flavourings, thickener: pectin, colour: turmeric." },
-  "pistachio": { description: "Crafted from select Sicilian pistachios, this gelato offers a creamy, nutty elegance that embodies true Italian refinement.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),Sugar, Dextrose, glucose syrup, PISTACHIO paste 97.57%, salt, colour (E141, turmeric). maltodextrin, emulsifiers (E472b, E477)gum), MILK proteins, SOYBEAN flour, salt." },
-  "raspberry-ripple": { description: "Raspberry Ripple gelato features a rich vanilla gelato base rippled with a tangy, sweet raspberry sauce that contains frozen raspberries, offering bursts of fruit flavour and a visually appealing cascade of red throughout the creamy white ice cream.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),Sugar, Dextrose, glucose syrup, frozen raspberry puree, thickeners ( agar-agar) acid (citric acid, malic acid) flavourings colours ( caramel (E150c) anthocyanins) natural flavourings." },
-  "rose": { description: "Delicately infused with rose essence, this gelato embodies quiet luxury and is comparable to the Rooh Afza drink.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK), Sugar, Dextrose, Rose paste, thickeners (agar-agar,pectin), colour (allura red AC*).vegetable fat (coconut), maltodextrin, dried glucose syrup, emulsifiers (E472b, E477), MILK proteins,SOYBEAN flour, salt." },
-  "salted-caramel": { description: "Sweet buttery caramel with a contrasting harmonious touch of salt.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),Sugar, Glucose syrup, sweetened condensed MILK , natural flavour, colour caramel (E150c) flavourings, water, salt, modified starch." },
-  "strawberry": { description: "Bursting with the sweet taste and aroma of ripe strawberries, this gelato is a smooth, artisanal delight that captures the essence of summer.", ingredients: "PASTEURISED MILK, SKIMMED MILK POWDER, DOUBLE CREAM (MILK),Sugar, Dextrose, glucose syrup, frozen strawberries, glucose syrup, water, acid (citric acid), concentrated strawberry juice, strawberry seeds, flavourings, thickeners (pectin, tara gum), colours (turmeric, azorubine*).maltodextrin, dried glucose syrup, emulsifiers (E472b, E477), MILK proteins, SOYBEAN flour, salt." },
-  "wild-berry": { description: "Refined and authentic, our Wild Berry Gelato balances vibrant fruit with delicate cream for a taste of understated luxury.", ingredients: "PASTEURISED (MILK), DOUBLE CREAM (MILK), SKIMMED MILK POWDER, Sugar, Dextrose, Glucose Syrup, Frozen Mixed Berries (blackcurrant, blueberries, blackberries, raspberries), Citric Acid, Concentrated Strawberry Juice, Natural Flavourings, Colours: anthocyanins, indigotine, thickeners: pectin." },
-};
-
-const flavourMayContain = "SOYBEANS, MILK, EGG, ALMONDS, HAZELNUTS, WALNUTS, PISTACHIO NUTS.";
-const flavourAllergenAdvice = "For allergens, see ingredients in bold. Also, not suitable for customers with an allergy to nuts due to the manufacturing methods.";
-
-/** Bold the allergens written in capitals (MILK, SOYBEAN, WHEAT…), leaving colour codes like FCF / AC alone. */
-function IngredientText({ text }: { text: string }) {
-  const notAllergens = new Set(["AC", "FCF"]);
-  return (
-    <>
-      {text.split(/([A-Z][A-Z]+(?:\s+[A-Z][A-Z]+)*)/).map((part, i) =>
-        /^[A-Z][A-Z]+(?:\s+[A-Z][A-Z]+)*$/.test(part) && !notAllergens.has(part) ? <strong key={i}>{part}</strong> : part,
-      )}
-    </>
-  );
-}
-
-const pickFlavours = (...slugs: string[]) => slugs.map((slug) => {
-  const found = flavourList.find((f) => f.slug === slug);
-  if (!found) throw new Error(`Unknown flavour: ${slug}`);
-  return found;
-});
 
 const bestsellers = pickFlavours("pistachio", "biscoff", "chocolate-ferrero", "salted-caramel", "alphonso-mango", "raspberry-ripple", "bubblegum-blue", "hazelnut-white-bueno");
 const wheelFlavours = pickFlavours("alphonso-mango", "pistachio", "bubblegum-blue", "strawberry", "chocolate-ferrero", "biscoff", "mint-chocolate-chip", "wild-berry");
@@ -247,13 +156,15 @@ function Logo({ full = false }: { full?: boolean }) {
 }
 
 function Header() {
-  const { cart, user } = useStore();
+  const { cart, user, wishlist } = useStore();
   const count = tubCount(cart);
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
-  const links = ["Home", "Our Story", "Flavours", "Sell Our Gelato", "Contact"];
+  const [searching, setSearching] = useState(false);
+  const closeSearch = useCallback(() => setSearching(false), []);
+  const links = ["Home", "Shop", "Our Story", "Sell Our Gelato", "Contact"];
   const href = (label: string) =>
-    label === "Home" ? "/" : label === "Our Story" ? "/about" : `/${label.toLowerCase().replace(/ /g, "-")}`;
+    label === "Home" ? "/" : label === "Shop" ? "/flavours" : label === "Our Story" ? "/about" : `/${label.toLowerCase().replace(/ /g, "-")}`;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 50);
@@ -264,6 +175,7 @@ function Header() {
 
   return (
     <>
+      <div className="announce"><span>Free Leeds delivery on {DELIVERY.minTubs}+ tubs</span><span>Demo store: try code <strong>GELATO10</strong> for 10% off</span></div>
       <header className={scrolled ? "site-header scrolled" : "site-header"}>
         <Logo />
         <nav className="desktop-nav" aria-label="Main navigation">
@@ -276,6 +188,13 @@ function Header() {
         <div className="header-actions">
           <a className="button small desktop-order" href="/flavours">
             Order now
+          </a>
+          <button className="icon-button search-button" onClick={() => setSearching(true)} aria-label="Search the shop">
+            <Search size={20} />
+          </button>
+          <a className="icon-button cart-button wishlist-link" href="/wishlist" aria-label={`Wishlist: ${wishlist.length} saved`}>
+            <Heart size={20} />
+            {wishlist.length > 0 && <span>{wishlist.length}</span>}
           </a>
           <a className="icon-button account-button" href={user ? "/account" : "/login"} aria-label={user ? `My account (${user.name})` : "Log in"} title={user ? user.name : "Log in"}>
             <UserRound size={21} />
@@ -312,9 +231,11 @@ function Header() {
                 </motion.a>
               ))}
             </nav>
+            <div className="mobile-menu-extra"><a href="/wishlist">Wishlist</a><a href={user ? "/account" : "/login"}>{user ? "My account" : "Log in"}</a><a href="/track">Track my order</a></div>
           </motion.div>
         )}
       </AnimatePresence>
+      <AnimatePresence>{searching && <SearchOverlay onClose={closeSearch} />}</AnimatePresence>
       <CartDrawer />
       <ChatAssistant />
     </>
@@ -341,21 +262,6 @@ function Reveal({ children, className = "" }: { children: React.ReactNode; class
     >
       {children}
     </motion.section>
-  );
-}
-
-/** Layered outline text — the copies drift apart as the heading scrolls into view. */
-function Stroked({ children, tone = "pop" }: { children: React.ReactNode; tone?: "pop" | "warm" }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "center 55%"] });
-  const near = useTransform(scrollYProgress, (v) => `translate(${v * 0.045}em, ${v * 0.045}em)`);
-  const far = useTransform(scrollYProgress, (v) => `translate(${v * 0.09}em, ${v * 0.09}em)`);
-  return (
-    <span ref={ref} className={`stroked stroked-${tone}`}>
-      <span className="stroked-front">{children}</span>
-      <motion.span aria-hidden="true" className="stroked-layer layer-near" style={{ transform: near }}>{children}</motion.span>
-      <motion.span aria-hidden="true" className="stroked-layer layer-far" style={{ transform: far }}>{children}</motion.span>
-    </span>
   );
 }
 
@@ -654,8 +560,8 @@ function Bestsellers() {
             <SwiperSlide key={item.slug}>
               <article className="product-card">
                 {item.badge && <span className="badge">{item.badge}</span>}
-                <ProductVisual src={fl(item.slug)} name={item.name} />
-                <h3>{item.name}</h3>
+                <a href={`/flavours/${item.slug}`}><ProductVisual src={fl(item.slug)} name={item.name} /></a>
+                <h3><a href={`/flavours/${item.slug}`}>{item.name}</a></h3>
                 <p>{item.note}</p>
                 <div className="product-bottom">
                   <small className="card-family tub-price">5L tub · <strong>{gbp(TUB.price)}</strong></small>
@@ -665,6 +571,7 @@ function Bestsellers() {
             </SwiperSlide>
           ))}
         </Swiper>
+        <p className="shop-all-link"><a className="button" href="/flavours">Shop all {flavourList.length} flavours <ArrowRight size={18} /></a></p>
       </div>
     </Reveal>
   );
@@ -1118,127 +1025,13 @@ function Footer() {
           </a><a href={contactInfo.whatsapp} target="_blank" rel="noreferrer" aria-label="Chat with Avellino Gelato on WhatsApp">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" /></svg>
           </a></div></div>
-        <div><h4>Flavours</h4><a href="/flavours?category=Fruity">Fruity</a><a href="/flavours?category=Chocolate%20%26%20Nutty">Chocolate &amp; nutty</a><a href="/flavours?category=Cookies%20%26%20Treats">Cookies &amp; treats</a><a href="/flavours?category=Creamy%20Classics">Creamy classics</a></div>
+        <div><h4>Shop</h4><a href="/flavours">All gelato</a><a href="/flavours?category=Fruity">Fruity</a><a href="/flavours?category=Chocolate%20%26%20Nutty">Chocolate &amp; nutty</a><a href="/flavours?category=Cookies%20%26%20Treats">Cookies &amp; treats</a><a href="/flavours?category=Creamy%20Classics">Creamy classics</a></div>
         <div><h4>Company</h4><a href="/about">Our story</a><a href="/sell-our-gelato">Sell our gelato</a><a href="/#outlets">Find us</a><a href="/contact">Contact</a><a href="/contact">Party orders</a></div>
+        <div><h4>Help</h4><a href="/track">Track my order</a><a href="/account">My account</a><a href="/wishlist">Wishlist</a><a href="/cart">Basket</a></div>
         <div><h4>Visit us</h4><p><strong>{contactInfo.hqName}</strong><br />{contactInfo.hqLines.map((line, i) => <span key={line}>{line}{i < contactInfo.hqLines.length - 1 && <br />}</span>)}</p><p><a href={contactInfo.phoneHref}>{contactInfo.phone}</a></p></div>
       </div>
       <div className="container copyright"><span>© 2025 Avellino Gelato</span><span>Powered by <a className="credit-link" href="https://www.noortechnolab.online/" target="_blank" rel="noreferrer">Noor Technolab</a></span></div>
     </footer>
-  );
-}
-
-const menuCategories = ["All", ...flavourFamilies] as const;
-type MenuCategory = FlavourFamily;
-
-type MenuVisual =
-  | { kind: "tile"; src: string }
-  | { kind: "scoop"; src: string }
-  | { kind: "photo"; src: string; tint?: string };
-
-type MenuItem = { slug: string; name: string; category: MenuCategory; note: string; tag?: string; visual: MenuVisual };
-
-const categoryIntros: Record<MenuCategory, string> = {
-  Fruity: "Bright, juicy scoops made with real fruit — fresh, tangy and full of flavour.",
-  "Chocolate & Nutty": "Rich cocoa, roasted pistachio and hazelnut — deep, indulgent and silky.",
-  "Cookies & Treats": "Biscuits, brownies and a little bubblegum fun in every scoop.",
-  "Creamy Classics": "Timeless, smooth and beautifully balanced — the scoops we never take off the counter.",
-};
-
-const menuItems: MenuItem[] = flavourList.map((f) => ({ slug: f.slug, name: f.name, category: f.family, note: f.note, tag: f.badge, visual: { kind: "tile", src: fl(f.slug) } }));
-
-const categoryFromUrl = (): (typeof menuCategories)[number] => {
-  const wanted = new URLSearchParams(window.location.search).get("category");
-  return menuCategories.find((c) => c.toLowerCase() === wanted?.toLowerCase()) ?? "All";
-};
-
-function MenuVisualArt({ visual, name }: { visual: MenuVisual; name: string }) {
-  if (visual.kind === "photo") {
-    return <div className="menu-visual photo"><img src={visual.src} alt={name} loading="lazy" style={visual.tint ? { filter: visual.tint } : undefined} /></div>;
-  }
-  if (visual.kind === "tile") {
-    return <div className="menu-visual tile"><img src={visual.src} alt={`${name} gelato`} loading="lazy" /></div>;
-  }
-  return <div className="menu-visual scoop"><img src={visual.src} alt={name} loading="lazy" /></div>;
-}
-
-function MenuCard({ item }: { item: MenuItem }) {
-  const [added, setAdded] = useState(false);
-  return (
-    <motion.article
-      layout
-      className="menu-card"
-      initial={{ opacity: 0, scale: 0.92, y: 20 }}
-      animate={{ opacity: 1, scale: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.18 } }}
-      transition={{ type: "spring", stiffness: 260, damping: 26 }}
-    >
-      {item.tag && <span className="badge">{item.tag}</span>}
-      <MenuVisualArt visual={item.visual} name={item.name} />
-      <div className="menu-card-body">
-        <span className="menu-card-cat">{item.category}</span>
-        <h3>{item.name}</h3>
-        <p>{item.note}</p>
-        <p className="tub-line">5L tub · ≈ {TUB.scoops} scoops · <strong>{gbp(TUB.price)}</strong></p>
-        <div className="product-bottom">
-          <a className="details-button" href={`/flavours/${item.slug}`}>Details <ArrowRight size={15} /></a>
-          <button className="add-button" onClick={() => { actions.addTub(item.slug); setAdded(true); setTimeout(() => setAdded(false), 1200); }}>
-            {added ? "Added ✓" : "Add +"}
-          </button>
-        </div>
-      </div>
-    </motion.article>
-  );
-}
-
-function FlavoursMenu() {
-  const [category, setCategory] = useState(categoryFromUrl);
-  const [query, setQuery] = useState("");
-  const tabsRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // keep the selected tab visible in the horizontally scrolling tab row on phones
-    const row = tabsRef.current;
-    const tab = row?.querySelector<HTMLElement>("button.active");
-    if (row && tab) row.scrollTo({ left: tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2, behavior: "smooth" });
-  }, [category]);
-  const choose = (next: (typeof menuCategories)[number]) => {
-    setCategory(next);
-    const url = new URL(window.location.href);
-    if (next === "All") url.searchParams.delete("category");
-    else url.searchParams.set("category", next);
-    window.history.replaceState(null, "", url);
-  };
-  const q = query.trim().toLowerCase();
-  const shown = menuItems.filter((item) => (category === "All" || item.category === category) && (!q || `${item.name} ${item.note}`.toLowerCase().includes(q)));
-  const countFor = (c: (typeof menuCategories)[number]) => (c === "All" ? menuItems.length : menuItems.filter((i) => i.category === c).length);
-
-  return (
-    <section className="menu-section wave-top">
-      <div className="container menu-page">
-      <div className="menu-tools">
-        <div className="tabs" role="tablist" aria-label="Flavour categories" ref={tabsRef}>
-          {menuCategories.map((c) => (
-            <button key={c} role="tab" aria-selected={category === c} className={category === c ? "active" : ""} onClick={() => choose(c)}>
-              {category === c && <motion.span className="tab-pill" layoutId="menu-tab-pill" transition={{ type: "spring", stiffness: 380, damping: 32 }} />}
-              <span className="tab-label">{c} <small>{countFor(c)}</small></span>
-            </button>
-          ))}
-        </div>
-        <label><Search /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search flavours" aria-label="Search flavours" /></label>
-      </div>
-      <AnimatePresence mode="wait">
-        <motion.div key={category} className="menu-intro" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
-          <h2>{category === "All" ? "All 23 flavours" : category}</h2>
-          <p>{category === "All" ? "Every flavour we churn — from bright, fruity scoops to rich, nutty classics." : categoryIntros[category]} <span>{shown.length} {shown.length === 1 ? "flavour" : "flavours"}</span></p>
-        </motion.div>
-      </AnimatePresence>
-      <motion.div layout className="menu-grid">
-        <AnimatePresence mode="popLayout">
-          {shown.map((item) => <MenuCard key={item.name} item={item} />)}
-        </AnimatePresence>
-      </motion.div>
-      {shown.length === 0 && <p className="menu-empty">No flavours match “{query}”. Try another search.</p>}
-      </div>
-    </section>
   );
 }
 
@@ -1319,20 +1112,12 @@ function OurStory() {
 }
 
 function FlavourDetailPage({ slug }: { slug: string }) {
-  const [qty, setQty] = useState(1);
-  const [added, setAdded] = useState(false);
   const flavour = flavourList.find((f) => f.slug === slug);
   useEffect(() => {
     document.title = flavour ? `${flavour.name} · Avellino Gelato` : "Flavour not found · Avellino Gelato";
     window.scrollTo(0, 0);
+    if (flavour) actions.viewProduct(flavour.slug);
   }, [flavour]);
-
-  const back = () => {
-    // return to wherever the visitor came from on this site; otherwise open the flavour's family tab
-    const cameFromSite = document.referrer && new URL(document.referrer).origin === window.location.origin;
-    if (cameFromSite && window.history.length > 1) window.history.back();
-    else window.location.href = flavour ? `/flavours?category=${encodeURIComponent(flavour.family)}` : "/flavours";
-  };
 
   if (!flavour) {
     return (
@@ -1359,7 +1144,7 @@ function FlavourDetailPage({ slug }: { slug: string }) {
       <main className="inner-page flavour-page">
         <section className="flavour-hero" style={{ background: flavour.colour, color: flavour.ink }}>
           <div className="container">
-            <button className="back-button" onClick={back}><ChevronLeft size={18} /> Back</button>
+            <Breadcrumbs trail={[{ label: "Home", href: "/" }, { label: "Shop", href: "/flavours" }, { label: flavour.family, href: `/flavours?category=${encodeURIComponent(flavour.family)}` }, { label: flavour.name }]} />
             <div className="flavour-hero-grid">
               <motion.div className="flavour-photo" initial={{ scale: 0.6, rotate: -20, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: "spring", bounce: 0.4, duration: 0.9 }}>
                 <img src={fl(flavour.slug)} alt={`${flavour.name} gelato`} />
@@ -1370,6 +1155,7 @@ function FlavourDetailPage({ slug }: { slug: string }) {
                   {flavour.badge && <span>{flavour.badge}</span>}
                 </div>
                 <h1>{flavour.name}</h1>
+                <a href="#reviews"><Rating slug={flavour.slug} /></a>
                 <p className="flavour-note">{info?.description ?? flavour.note}</p>
                 <div className="taste-meters">
                   {["Creaminess", "Sweetness", "Crunch"].map((label, i) => (
@@ -1379,25 +1165,7 @@ function FlavourDetailPage({ slug }: { slug: string }) {
                     </div>
                   ))}
                 </div>
-                <div className="tub-box">
-                  <div className="tub-box-info">
-                    <span className="tub-badge">{TUB.litres}L</span>
-                    <div>
-                      <strong>{TUB.litres} litre tub</strong>
-                      <small>Approx. {TUB.scoops} scoops · {gbp(TUB.price)} per tub</small>
-                    </div>
-                  </div>
-                  <div className="tub-box-actions">
-                    <div className="qty-stepper" aria-label="Number of tubs">
-                      <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="One fewer tub"><Minus size={16} /></button>
-                      <span>{qty}</span>
-                      <button type="button" onClick={() => setQty((q) => Math.min(99, q + 1))} aria-label="One more tub"><Plus size={16} /></button>
-                    </div>
-                    <button className="button" onClick={() => { actions.addTub(flavour.slug, qty); setAdded(true); setQty(1); setTimeout(() => setAdded(false), 1400); }}>
-                      {added ? <>Added <Check size={18} /></> : <>Add to basket · {gbp(qty * TUB.price)}</>}
-                    </button>
-                  </div>
-                </div>
+                <BuyBox flavour={flavour} />
               </motion.div>
             </div>
           </div>
@@ -1442,6 +1210,11 @@ function FlavourDetailPage({ slug }: { slug: string }) {
             </div>
           </section>
         )}
+
+        <div className="container product-extras">
+          <Reviews slug={flavour.slug} name={flavour.name} />
+          <RecentlyViewed except={flavour.slug} />
+        </div>
 
         <nav className="container flavour-pager" aria-label="Other flavours">
           <a href={`/flavours/${prev.slug}`}><ChevronLeft /> <span><small>Previous</small>{prev.name}</span></a>
@@ -1715,13 +1488,15 @@ function findFlavours(message: string): { slug: string; qty: number | null }[] {
   return found;
 }
 
-/** Plain allergen names from the capitalised words in a flavour's ingredients (MILK, SOYBEAN, WHEAT…). */
+/**
+ * Allergens for a flavour. Reads the ingredients, name and description, because some supplied ingredient
+ * lists are cut short or don't capitalise every allergen (e.g. Biscoff's list omits its wheat biscuit).
+ */
 function allergensOf(slug: string) {
-  const ingredients = flavourDetails[slug]?.ingredients ?? "";
-  const words = (ingredients.match(/[A-Z][A-Z]+(?:\s+[A-Z][A-Z]+)*/g) ?? []).join(" ");
+  const words = `${flavourDetails[slug]?.ingredients} ${flavourDetails[slug]?.description} ${flavourName(slug)}`.toLowerCase();
   const names: [RegExp, string][] = [
-    [/MILK|CREAM/, "Milk"], [/SOY/, "Soya"], [/WHEAT|GLUTEN/, "Wheat (gluten)"], [/EGG/, "Egg"],
-    [/HAZELNUT/, "Hazelnuts"], [/PISTACHIO/, "Pistachio nuts"], [/ALMOND/, "Almonds"], [/WALNUT/, "Walnuts"],
+    [/milk|cream/, "Milk"], [/\bsoy/, "Soya"], [/wheat|gluten|biscuit|biscoff|cookie|brownie/, "Wheat (gluten)"], [/\beggs?\b/, "Egg"],
+    [/hazelnut|ferrero/, "Hazelnuts"], [/pistachio/, "Pistachio nuts"], [/almond/, "Almonds"], [/walnut/, "Walnuts"],
   ];
   return names.filter(([re]) => re.test(words)).map(([, name]) => name);
 }
@@ -1804,7 +1579,7 @@ function assistantReply(message: string): BotOut {
     const f = found[0];
     const list = allergensOf(f.slug);
     return {
-      text: `${flavourName(f.slug)} contains: ${list.join(", ") || "see ingredients"}.\nMay contain: soya, milk, egg, almonds, hazelnuts, walnuts and pistachio nuts.\n\n⚠️ Not suitable for anyone with a nut allergy, because of how it's made.`,
+      text: `${flavourName(f.slug)} contains: ${list.join(", ") || "see ingredients"}.\nMay contain: soya, milk, egg, almonds, hazelnuts, walnuts and pistachio nuts.\n\n⚠️ Not suitable for anyone with a nut allergy, because of how it's made. Always check the tub label or ask our team before ordering for any allergy.`,
       actions: [{ label: `${flavourName(f.slug)} ingredients`, kind: "link", href: `/flavours/${f.slug}` }],
     };
   }
@@ -2226,10 +2001,10 @@ function CartDrawer() {
                   </AnimatePresence>
                 </ul>
                 <div className="drawer-foot">
+                  <DeliveryProgress tubs={tubs} />
                   <div className="drawer-total"><span>Subtotal</span><strong>{gbp(subtotal)}</strong></div>
-                  <small>Collection from Leeds HQ: no minimum order. Local delivery: minimum {DELIVERY.minTubs} tubs, free delivery.</small>
                   <a className="button full" href="/checkout">Checkout <ArrowRight size={18} /></a>
-                  <button className="text-button" onClick={() => actions.openCart(false)}>Continue shopping</button>
+                  <a className="button button-outline full" href="/cart">View basket</a>
                 </div>
               </>
             )}
@@ -2390,12 +2165,17 @@ const expiryValid = (value: string) => {
   return year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth() + 1);
 };
 
+/** Placeholder customer for guest checkout: every field is filled in on the form. */
+const guest: Customer = { name: "", email: "", phone: "", type: "personal" };
+
 function CheckoutPage() {
-  const { cart, user, saved: savedAll, book } = useStore();
+  const { cart, user: account, saved: savedAll, book, discountCode, weeklyBasket } = useStore();
+  const user: Customer = account ?? guest;
+  const formRef = useRef<HTMLFormElement>(null);
   // one-tap checkout: the customer's saved addresses / payment methods, with their defaults pre-selected
-  const saved = user ? savedAll[user.email] : undefined;
-  const myBook = (user && book[user.email]) || { addresses: [], payments: [] };
-  const defaults = defaultsFor(user?.email);
+  const saved = savedAll[user.email];
+  const myBook = book[user.email] ?? { addresses: [], payments: [] };
+  const defaults = defaultsFor(user.email);
   const hasSaved = !!defaults.payment || myBook.addresses.length > 0;
   const [method, setMethod] = useState<FulfilmentMethod>(saved?.method ?? (defaults.address ? "delivery" : "collection"));
   const [addressChoice, setAddressChoice] = useState<string>(defaults.address?.id ?? "new");
@@ -2406,15 +2186,13 @@ function CheckoutPage() {
   const [card, setCard] = useState({ number: "", expiry: "", cvc: "", name: "" });
   const [bank, setBank] = useState("");
   const [processing, setProcessing] = useState<null | { stage: "processing" | "approved"; text: string }>(null);
-  const [weekly, setWeekly] = useState(false);
+  const [weekly, setWeekly] = useState(weeklyBasket && !!account);
   const [weeklyDay, setWeeklyDay] = useState(4);
   useEffect(() => {
     document.title = "Checkout · Avellino Gelato";
-    if (!user) window.location.replace("/login?next=/checkout");
-  }, [user]);
-  if (!user) return null;
+  }, []);
 
-  const totals = orderTotals(cart, method);
+  const totals = cartTotals(cart, method, discountCode);
   const shortBy = method === "delivery" ? Math.max(0, DELIVERY.minTubs - totals.tubs) : 0;
   const payOptions = paymentChoices.filter((p) => (p.id !== "invoice" || user.type === "business") && (p.id !== "collection" || method === "collection"));
   const pay = payOptions.some((p) => p.id === payMethod) ? payMethod : "card";
@@ -2433,6 +2211,12 @@ function CheckoutPage() {
     collection: `Place order · pay ${gbp(totals.total)} on collection`,
   };
   const buttonText = savedPayment ? `Place order · ${gbp(totals.total)}` : payButton[pay];
+  /** Express payment: choose the method, then submit (the browser points out anything still missing). */
+  const express = (id: PaymentMethod) => {
+    setPaymentChoice("new");
+    setPayMethod(id);
+    setTimeout(() => formRef.current?.requestSubmit(), 0);
+  };
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -2482,7 +2266,7 @@ function CheckoutPage() {
         notes: get("notes") || undefined,
         payment,
       }, remember);
-      if (weekly) actions.startStanding(order.lines, weeklyDay, order);
+      if (weekly && account) actions.startStanding(order.lines, weeklyDay, order);
       window.location.href = `/order-confirmation?id=${order.id}`;
     };
     const waitingText: Record<PaymentMethod, string> = {
@@ -2502,12 +2286,13 @@ function CheckoutPage() {
 
   return (
     <>
-      <Header />
+      <header className="checkout-bar"><Logo /><span><Lock size={15} /> Secure checkout</span><a href="/cart"><ShoppingBag size={18} /> Basket</a></header>
       <main className="inner-page checkout-page">
         <section className="container checkout-wrap">
           <div className="checkout-head">
             <span className="script">Almost there</span>
             <h1>Checkout</h1>
+            <Breadcrumbs trail={[{ label: "Basket", href: "/cart" }, { label: "Details and payment" }]} />
           </div>
           {hasSaved && cart.length > 0 && (
             <div className="onetap-banner">
@@ -2526,8 +2311,17 @@ function CheckoutPage() {
               <a className="button" href="/flavours">Browse flavours <ArrowRight size={18} /></a>
             </div>
           ) : (
-            <form className="checkout-grid" onSubmit={submit}>
+            <form className="checkout-grid" onSubmit={submit} ref={formRef}>
               <div className="checkout-steps">
+                <div className="express">
+                  <span>Express checkout</span>
+                  <div>
+                    <button type="button" className="apple" disabled={shortBy > 0 || !!processing} onClick={() => express("apple")}>Apple Pay</button>
+                    <button type="button" className="google" disabled={shortBy > 0 || !!processing} onClick={() => express("google")}>Google Pay</button>
+                    <button type="button" className="paypal" disabled={shortBy > 0 || !!processing} onClick={() => express("paypal")}>PayPal</button>
+                  </div>
+                  {!account && <p>Have an account? <a href="/login?next=/checkout">Log in</a> for one-tap checkout, or continue as a guest.</p>}
+                </div>
                 <fieldset className="checkout-step">
                   <legend><span>1</span> How would you like your order?</legend>
                   <div className="method-options">
@@ -2605,7 +2399,7 @@ function CheckoutPage() {
                   <div className="field-row">
                     <label>Date *<input name="date" type="date" required min={isoDate(method === "collection" ? 0 : 1)} defaultValue={isoDate(1)} key={method} /></label>
                     <label>Time slot *
-                      <select name="slot" required defaultValue={saved && saved.method === method ? saved.slot : hasSaved ? (method === "collection" ? collectionSlots : deliverySlots)[0] : ""} key={`slot-${method}`}>
+                      <select name="slot" required defaultValue={saved && saved.method === method ? saved.slot : (method === "collection" ? collectionSlots : deliverySlots)[0]} key={`slot-${method}`}>
                         <option value="" disabled>Select a time</option>
                         {(method === "collection" ? collectionSlots : deliverySlots).map((slot) => <option key={slot}>{slot}</option>)}
                       </select>
@@ -2703,19 +2497,21 @@ function CheckoutPage() {
               <aside className="checkout-summary">
                 <h2>Order summary</h2>
                 <OrderLines lines={cart} />
+                <DiscountBox />
                 <div className="summary-row"><span>Subtotal ({totals.tubs} {totals.tubs === 1 ? "tub" : "tubs"})</span><span>{gbp(totals.subtotal)}</span></div>
                 <div className="summary-row"><span>{method === "collection" ? "Collection" : "Delivery"}</span><span>{totals.deliveryFee ? gbp(totals.deliveryFee) : "Free"}</span></div>
+                {totals.discount > 0 && <div className="summary-row saving"><span>Discount · {discountCode}</span><span>−{gbp(totals.discount)}</span></div>}
                 <div className="summary-row total"><span>Total</span><strong>{gbp(totals.total)}</strong></div>
                 <small className="vat-note">Prices include VAT. Demo prices.</small>
-                <WeeklyOptIn on={weekly} setOn={setWeekly} day={weeklyDay} setDay={setWeeklyDay} />
+                {account ? <WeeklyOptIn on={weekly} setOn={setWeekly} day={weeklyDay} setDay={setWeeklyDay} /> : weeklyBasket && <p className="pay-note"><Repeat size={15} /> <span><a href="/login?next=/checkout">Log in</a> to repeat this order weekly. As a guest it will be a one-time order.</span></p>}
                 <label className="allergen-confirm">
                   <input type="checkbox" required defaultChecked={saved?.allergenOk} />
                   <span>I've read the <a href="/flavours" target="_blank" rel="noreferrer">allergen information</a> for these flavours. Not suitable for customers with a nut allergy.</span>
                 </label>
-                <label className="allergen-confirm remember-details">
+                {account && <label className="allergen-confirm remember-details">
                   <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
                   <span>Save my address and payment for one-tap checkout next time.</span>
-                </label>
+                </label>}
                 {error && <p className="form-error" role="alert">{error}</p>}
                 {shortBy > 0 && <p className="form-error" role="status">Add {shortBy} more {shortBy === 1 ? "tub" : "tubs"} for delivery (minimum {DELIVERY.minTubs}).</p>}
                 <button className={`button full pay-button pay-btn-${savedPayment ? savedPayment.method : pay}`} type="submit" disabled={shortBy > 0 || !!processing}>{savedPayment ? <Zap size={17} /> : <Lock size={17} />} {buttonText}</button>
@@ -2780,12 +2576,14 @@ function OrderConfirmationPage() {
               <span className="script">Thank you, {order.contact.name.split(" ")[0]}!</span>
               <h1>Order <Stroked>confirmed.</Stroked></h1>
               <p className="confirm-id">Order number <strong>{order.id}</strong> · confirmation sent to {order.contact.email}</p>
+              <OrderTimeline order={order} />
               <OrderMeta order={order} />
               <OrderLines lines={order.lines} />
+              {order.discount && <div className="summary-row saving"><span>Discount · {order.discount.code}</span><span>−{gbp(order.discount.amount)}</span></div>}
               <div className="summary-row total"><span>{order.payment && order.payment.status !== "Paid" ? "Total due" : "Total paid"}</span><strong>{gbp(order.total)}</strong></div>
               <DemoNote />
               <div className="hero-buttons center">
-                <a className="button" href="/account">View my orders <ArrowRight size={18} /></a>
+                <a className="button" href={`/track?id=${order.id}`}>Track this order <ArrowRight size={18} /></a>
                 <a className="button button-outline" href="/flavours">Keep browsing</a>
               </div>
             </motion.div>
@@ -2795,6 +2593,57 @@ function OrderConfirmationPage() {
               <a className="button" href="/account">My orders <ArrowRight size={18} /></a>
             </div>
           )}
+        </section>
+      </main>
+      <Footer />
+    </>
+  );
+}
+
+/** Order tracking: look an order up by number and email, or open it from the confirmation page. */
+function TrackPage() {
+  const { orders } = useStore();
+  const [id, setId] = useState(() => new URLSearchParams(window.location.search).get("id") ?? "");
+  const [error, setError] = useState("");
+  const order = orders.find((o) => o.id === id);
+  useEffect(() => {
+    document.title = "Track my order · Avellino Gelato";
+  }, []);
+  const find = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const number = String(data.get("number")).trim().toUpperCase();
+    const email = String(data.get("email")).trim().toLowerCase();
+    const found = orders.find((o) => o.id === number && [o.email, o.contact.email.toLowerCase()].includes(email));
+    setError(found ? "" : "We couldn't find an order with that number and email.");
+    setId(found?.id ?? "");
+  };
+  return (
+    <>
+      <Header />
+      <main className="inner-page confirm-page">
+        <section className="container confirm-wrap">
+          <div className="confirm-card track-card">
+            <h1>Track your <Stroked>order.</Stroked></h1>
+            {order ? (
+              <>
+                <p className="confirm-id">Order number <strong>{order.id}</strong></p>
+                <OrderTimeline order={order} />
+                <OrderMeta order={order} />
+                <OrderLines lines={order.lines} />
+                {order.status !== "Completed" && <div className="track-demo"><span>Demo: on Shopify, your staff update this.</span><button className="details-button" onClick={() => actions.advanceOrder(order.id)}>Move to next step <ArrowRight size={14} /></button></div>}
+                <button className="text-button" onClick={() => setId("")}>Track a different order</button>
+              </>
+            ) : (
+              <form className="auth-form" onSubmit={find}>
+                <label>Order number<input name="number" required placeholder="AVG-123456" autoComplete="off" /></label>
+                <label>Email used for the order<input name="email" type="email" required autoComplete="email" /></label>
+                {error && <p className="form-error" role="alert">{error}</p>}
+                <button className="button full" type="submit">Track order <ArrowRight size={18} /></button>
+              </form>
+            )}
+            <DemoNote />
+          </div>
         </section>
       </main>
       <Footer />
@@ -3401,9 +3250,8 @@ function AccountPage() {
   );
 }
 
-function SimplePage({ type }: { type: "flavours" | "about" | "contact" }) {
+function SimplePage({ type }: { type: "about" | "contact" }) {
   const content = {
-    flavours: ["Our full flavour menu", "Find the scoop that feels like you."],
     about: ["Our Story", "Pure, delicious and made to be remembered."],
     contact: ["Come say hello", "Visit Avellino Gelato HQ in Leeds, give us a call or drop us a sweet note."],
   }[type];
@@ -3412,7 +3260,6 @@ function SimplePage({ type }: { type: "flavours" | "about" | "contact" }) {
       <Header />
       <main className="inner-page">
         <section className="page-hero"><span>AVELLINO GELATO</span><h1>{content[0]}</h1><p>{content[1]}</p></section>
-        {type === "flavours" && <FlavoursMenu />}
         {type === "about" && <OurStory />}
         {type === "contact" && <div className="contact-page-body wave-top"><ContactNewsletter /></div>}
       </main>
@@ -3437,7 +3284,10 @@ export default function App() {
   }, [reduced]);
   useEffect(() => { const timer = setTimeout(() => setLoaded(true), reduced ? 0 : 950); return () => clearTimeout(timer); }, [reduced]);
 
-  const page = useMemo(() => path.includes("flavours") ? "flavours" : path.includes("about") ? "about" : path.includes("contact") ? "contact" : null, [path]);
+  const page = path.startsWith("/about") ? "about" : path.startsWith("/contact") ? "contact" : null;
+  // storefront pages share the site header and footer; /products and /collections match Shopify's own addresses
+  const product = /^\/(?:flavours|products)\/([^/]+)/.exec(path)?.[1];
+  const storefront = path.startsWith("/cart") ? <CartPage /> : path.startsWith("/wishlist") ? <WishlistPage /> : /^\/(flavours|shop|products|collections)\b/.test(path) ? <ShopPage /> : null;
   if (path.startsWith("/sell-our-gelato") || path.startsWith("/outlets")) return <WholesalePage />;
   if (path.startsWith("/login")) return <LoginPage />;
   if (path.startsWith("/checkout")) return <CheckoutPage />;
@@ -3447,7 +3297,9 @@ export default function App() {
   if (path.startsWith("/reorder/")) return <ReorderApprovalPage orderId={path.split("/")[2] ?? ""} />;
   if (path.startsWith("/suggested-order")) return <ReorderApprovalPage suggested />;
   if (path.startsWith("/tub/")) return <TubOrderPage slug={path.split("/")[2] ?? ""} />;
-  if (path.startsWith("/flavours/") && path.split("/")[2]) return <FlavourDetailPage slug={path.split("/")[2]} />;
+  if (path.startsWith("/track")) return <TrackPage />;
+  if (product) return <FlavourDetailPage slug={product} />;
+  if (storefront) return <><Header />{storefront}<Footer /></>;
   if (page) return <SimplePage type={page} />;
 
   return (

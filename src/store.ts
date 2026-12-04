@@ -38,8 +38,20 @@ export type Order = {
   payment?: Payment;
   subtotal: number;
   deliveryFee: number;
+  discount?: { code: string; amount: number };
   total: number;
-  status: "Received" | "Preparing" | "Ready" | "Completed";
+  status: OrderStatus;
+};
+export const orderStatuses = ["Received", "Preparing", "Ready", "Completed"] as const;
+export type OrderStatus = (typeof orderStatuses)[number];
+
+/** A customer's review of a flavour. `verified` = they had ordered it when they wrote the review. */
+export type Review = { id: string; slug: string; name: string; rating: number; text: string; date: string; verified: boolean };
+
+/** Demo discount codes. On Shopify these are created in the admin under Discounts. */
+export const DISCOUNTS: Record<string, { label: string; percent?: number; amount?: number; minTubs?: number }> = {
+  GELATO10: { label: "10% off", percent: 10 },
+  BULK20: { label: "£20 off 10+ tubs", amount: 20, minTubs: 10 },
 };
 
 type State = {
@@ -56,6 +68,15 @@ type State = {
   saved: Record<string, SavedCheckout>;
   /** Each customer's saved addresses and payment methods, by email. */
   book: Record<string, AccountBook>;
+  /** Saved-for-later flavours, most recent first. */
+  wishlist: string[];
+  /** Recently viewed flavours, most recent first. */
+  viewed: string[];
+  reviews: Review[];
+  /** Discount code applied to the basket. */
+  discountCode: string;
+  /** The customer chose "repeat weekly" for this basket (pre-ticks the option at checkout). */
+  weeklyBasket: boolean;
 };
 
 /** One-tap checkout preferences. The address and payment come from the customer's defaults in their book. */
@@ -105,7 +126,7 @@ export type StandingOrder = {
 };
 
 const KEY = "avellino-demo-store-v1";
-const empty: State = { cart: [], user: null, customers: [], orders: [], cartOpen: false, stock: {}, standing: [], saved: {}, book: {} };
+const empty: State = { cart: [], user: null, customers: [], orders: [], cartOpen: false, stock: {}, standing: [], saved: {}, book: {}, wishlist: [], viewed: [], reviews: [], discountCode: "", weeklyBasket: false };
 
 /* ── weekly order dates ── */
 export function addDays(iso: string, days: number) {
@@ -178,7 +199,46 @@ export function orderTotals(lines: CartLine[], method: FulfilmentMethod) {
   return { tubs, subtotal, deliveryFee, total: subtotal + deliveryFee };
 }
 
+/** Basket totals including the discount code, if it applies to this basket. */
+export function cartTotals(lines: CartLine[], method: FulfilmentMethod, code: string) {
+  const totals = orderTotals(lines, method);
+  const rule = DISCOUNTS[code];
+  const applies = !!rule && totals.tubs > 0 && totals.tubs >= (rule.minTubs ?? 0);
+  const discount = applies ? Math.min(totals.subtotal, rule.percent ? Math.round(totals.subtotal * rule.percent) / 100 : rule.amount ?? 0) : 0;
+  return { ...totals, discount, total: totals.total - discount };
+}
+
 export const actions = {
+  toggleWish(slug: string) {
+    update({ wishlist: state.wishlist.includes(slug) ? state.wishlist.filter((s) => s !== slug) : [slug, ...state.wishlist] });
+  },
+  viewProduct(slug: string) {
+    if (state.viewed[0] !== slug) update({ viewed: [slug, ...state.viewed.filter((s) => s !== slug)].slice(0, 8) });
+  },
+  setWeeklyBasket(on: boolean) {
+    update({ weeklyBasket: on });
+  },
+  /** Apply a discount code to the basket. Returns an error message, or null. */
+  applyDiscount(input: string): string | null {
+    const code = input.trim().toUpperCase();
+    const rule: (typeof DISCOUNTS)[string] | undefined = DISCOUNTS[code];
+    if (!rule) return "That discount code isn't valid.";
+    if (tubCount(state.cart) < (rule.minTubs ?? 0)) return `${code} needs at least ${rule.minTubs} tubs in your basket.`;
+    update({ discountCode: code });
+    return null;
+  },
+  removeDiscount() {
+    update({ discountCode: "" });
+  },
+  addReview(review: Pick<Review, "slug" | "name" | "rating" | "text">) {
+    const email = state.user?.email;
+    const verified = !!email && state.orders.some((o) => o.email === email && o.lines.some((l) => l.slug === review.slug));
+    update({ reviews: [{ ...review, id: newId("REV"), date: new Date().toISOString(), verified }, ...state.reviews] });
+  },
+  /** Demo only: move an order to its next stage (on Shopify, staff do this in the admin). */
+  advanceOrder(id: string) {
+    update({ orders: state.orders.map((o) => (o.id === id ? { ...o, status: orderStatuses[Math.min(orderStatuses.length - 1, orderStatuses.indexOf(o.status) + 1)] } : o)) });
+  },
   addTub(slug: string, qty = 1) {
     const existing = state.cart.find((line) => line.slug === slug);
     const cart = existing
@@ -214,7 +274,7 @@ export const actions = {
   },
   /** Place the basket as an order. With `remember`, the address and payment are saved for one-tap checkout. */
   placeOrder(details: Omit<Order, "id" | "createdAt" | "email" | "lines" | "subtotal" | "deliveryFee" | "total" | "status">, remember = true): Order {
-    const totals = orderTotals(state.cart, details.method);
+    const totals = cartTotals(state.cart, details.method, state.discountCode);
     const order: Order = {
       ...details,
       id: `AVG-${Date.now().toString().slice(-6)}`,
@@ -223,12 +283,13 @@ export const actions = {
       lines: state.cart,
       subtotal: totals.subtotal,
       deliveryFee: totals.deliveryFee,
+      discount: totals.discount ? { code: state.discountCode, amount: totals.discount } : undefined,
       total: totals.total,
       status: "Received",
     };
     const email = state.user?.email;
     if (!remember || !email) {
-      update({ orders: [order, ...state.orders], cart: [] });
+      update({ orders: [order, ...state.orders], cart: [], discountCode: "", weeklyBasket: false });
       return order;
     }
     // remember for one-tap checkout: add the address / payment to the book if new; they become the default only if there is none yet
@@ -251,7 +312,7 @@ export const actions = {
     }
     update({
       orders: [order, ...state.orders],
-      cart: [],
+      cart: [], discountCode: "", weeklyBasket: false,
       saved: { ...state.saved, [email]: { method: details.method, slot: details.slot, allergenOk: true } },
       book: { ...state.book, [email]: { addresses, payments, defaultAddress, defaultPayment } },
     });
