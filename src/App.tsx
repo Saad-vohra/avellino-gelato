@@ -66,12 +66,13 @@ import {
   Pencil,
 } from "lucide-react";
 import QRCode from "qrcode";
-import { actions, addDays, cartTotals, defaultsFor, DELIVERY, editDeadline, gbp, getState, orderTotals, suggestOrder, tubCount, TUB, useStore } from "./store";
+import { actions, addDays, cartTotals, defaultsFor, DELIVERY, itemCount, priceOf, productInfo, editDeadline, gbp, getState, orderTotals, suggestOrder, tubCount, TUB, useStore } from "./store";
 import type { AccountType, CartLine, Customer, DeliveryAddress, FulfilmentMethod, Order, Payment, PaymentMethod, SavedAddress, SavedPayment } from "./store";
 import { fl, flavourAllergenAdvice, flavourDetails, flavourFamilies, flavourList, flavourMayContain, img, pickFlavours } from "./catalog";
 import type { FlavourFamily } from "./catalog";
 import { Breadcrumbs, BuyBox, CartPage, DeliveryProgress, DiscountBox, OrderTimeline, Rating, RecentlyViewed, Reviews, SearchOverlay, ShopPage, WishlistPage } from "./shop";
 import { IngredientText, Stroked } from "./ui";
+import QuickOrderPage from "./quickorder";
 import "swiper/css";
 import "swiper/css/effect-fade";
 import "swiper/css/navigation";
@@ -157,12 +158,12 @@ function Logo({ full = false }: { full?: boolean }) {
 
 function Header() {
   const { cart, user, wishlist } = useStore();
-  const count = tubCount(cart);
+  const count = itemCount(cart);
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const closeSearch = useCallback(() => setSearching(false), []);
-  const links = ["Home", "Shop", "Our Story", "Sell Our Gelato", "Contact"];
+  const links = ["Home", "Shop", "Quick Order", "Our Story", "Sell Our Gelato", "Contact"];
   const href = (label: string) =>
     label === "Home" ? "/" : label === "Shop" ? "/flavours" : label === "Our Story" ? "/about" : `/${label.toLowerCase().replace(/ /g, "-")}`;
 
@@ -200,7 +201,7 @@ function Header() {
             <UserRound size={21} />
             {user && <i className="account-dot" />}
           </a>
-          <button className="icon-button cart-button" onClick={() => actions.openCart(true)} aria-label={`Basket: ${count} tubs`}>
+          <button className="icon-button cart-button" onClick={() => actions.openCart(true)} aria-label={`Basket: ${count} items`}>
             <ShoppingBag size={21} />
             <span>{count}</span>
           </button>
@@ -1963,7 +1964,7 @@ function CartDrawer() {
           <motion.div className="drawer-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => actions.openCart(false)} />
           <motion.aside className="cart-drawer" role="dialog" aria-label="Your basket" initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }} transition={{ type: "spring", stiffness: 320, damping: 34 }} data-lenis-prevent>
             <div className="drawer-head">
-              <div><span className="script">Your basket</span><h2>{tubs} {tubs === 1 ? "tub" : "tubs"}</h2></div>
+              <div><span className="script">Your basket</span><h2>{itemCount(cart) === tubs ? `${tubs} ${tubs === 1 ? "tub" : "tubs"}` : `${itemCount(cart)} items`}</h2></div>
               <button className="icon-button" onClick={() => actions.openCart(false)} aria-label="Close basket"><X /></button>
             </div>
             {cart.length === 0 ? (
@@ -1977,14 +1978,14 @@ function CartDrawer() {
                 <ul className="drawer-lines">
                   <AnimatePresence initial={false}>
                     {cart.map((line) => {
-                      const f = flavourList.find((x) => x.slug === line.slug);
+                      const f = productInfo(line.slug);
                       if (!f) return null;
                       return (
                         <motion.li key={line.slug} layout initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 30 }}>
-                          <img src={fl(f.slug)} alt="" />
+                          <img src={f.image} alt="" />
                           <div className="line-info">
-                            <a href={`/flavours/${f.slug}`}>{f.name}</a>
-                            <small>{TUB.litres}L tub · ≈ {TUB.scoops} scoops</small>
+                            <a href={f.href}>{f.name}</a>
+                            <small>{f.isGelato ? `${TUB.litres}L tub · ≈ ${TUB.scoops} scoops` : `${f.size} · ${gbp(f.price)}`}</small>
                             <div className="qty-stepper small">
                               <button onClick={() => actions.setQty(f.slug, line.qty - 1)} aria-label={`One fewer ${f.name} tub`}><Minus size={14} /></button>
                               <span>{line.qty}</span>
@@ -1992,7 +1993,7 @@ function CartDrawer() {
                             </div>
                           </div>
                           <div className="line-end">
-                            <strong>{gbp(line.qty * TUB.price)}</strong>
+                            <strong>{gbp(line.qty * f.price)}</strong>
                             <button className="line-remove" onClick={() => actions.remove(f.slug)} aria-label={`Remove ${f.name}`}><Trash2 size={16} /></button>
                           </div>
                         </motion.li>
@@ -2113,12 +2114,12 @@ function OrderLines({ lines }: { lines: { slug: string; qty: number }[] }) {
   return (
     <ul className="summary-lines">
       {lines.map((line) => {
-        const f = flavourList.find((x) => x.slug === line.slug);
+        const f = productInfo(line.slug);
         return f ? (
           <li key={line.slug}>
-            <img src={fl(f.slug)} alt="" />
-            <span><strong>{f.name}</strong><small>{line.qty} × {TUB.litres}L tub</small></span>
-            <b>{gbp(line.qty * TUB.price)}</b>
+            <img src={f.image} alt="" />
+            <span><strong>{f.name}</strong><small>{line.qty} × {f.size}</small></span>
+            <b>{gbp(line.qty * f.price)}</b>
           </li>
         ) : null;
       })}
@@ -2801,10 +2802,10 @@ function WeeklyOrderCard() {
         )}
         <ul className="weekly-lines">
           {s.lines.map((line) => {
-            const f = flavourList.find((x) => x.slug === line.slug);
+            const f = productInfo(line.slug);
             return f ? (
               <li key={line.slug}>
-                <img src={fl(f.slug)} alt="" />
+                <img src={f.image} alt="" />
                 <span>{f.name}</span>
                 <span className="qty-stepper small">
                   <button disabled={locked} onClick={() => setLine(line.slug, line.qty - 1)} aria-label={`One fewer ${f.name} tub`}><Minus size={14} /></button>
@@ -3230,8 +3231,8 @@ function AccountPage() {
                     <OrderMeta order={order} />
                     <div className="order-thumbs">
                       {order.lines.map((line) => {
-                        const f = flavourList.find((x) => x.slug === line.slug);
-                        return f ? <span key={line.slug}><img src={fl(f.slug)} alt="" />{line.qty} × {f.name}</span> : null;
+                        const f = productInfo(line.slug);
+                        return f ? <span key={line.slug}><img src={f.image} alt="" />{line.qty} × {f.name}</span> : null;
                       })}
                     </div>
                   </motion.article>
@@ -3287,7 +3288,7 @@ export default function App() {
   const page = path.startsWith("/about") ? "about" : path.startsWith("/contact") ? "contact" : null;
   // storefront pages share the site header and footer; /products and /collections match Shopify's own addresses
   const product = /^\/(?:flavours|products)\/([^/]+)/.exec(path)?.[1];
-  const storefront = path.startsWith("/cart") ? <CartPage /> : path.startsWith("/wishlist") ? <WishlistPage /> : /^\/(flavours|shop|products|collections)\b/.test(path) ? <ShopPage /> : null;
+  const storefront = /^\/(quick-order|bulk-order)\b/.test(path) ? <QuickOrderPage /> : path.startsWith("/cart") ? <CartPage /> : path.startsWith("/wishlist") ? <WishlistPage /> : /^\/(flavours|shop|products|collections)\b/.test(path) ? <ShopPage /> : null;
   if (path.startsWith("/sell-our-gelato") || path.startsWith("/outlets")) return <WholesalePage />;
   if (path.startsWith("/login")) return <LoginPage />;
   if (path.startsWith("/checkout")) return <CheckoutPage />;

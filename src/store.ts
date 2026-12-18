@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { extraProducts, extraThumb, fl, flavourList } from "./catalog";
 
 /**
  * DEMO ordering store: basket, account and orders live in this browser's localStorage only.
@@ -190,11 +191,24 @@ export function useStore() {
   return state;
 }
 
-export const tubCount = (lines: CartLine[]) => lines.reduce((sum, line) => sum + line.qty, 0);
+const extraBySlug = (slug: string) => extraProducts.find((p) => p.slug === slug);
+/** Price of one unit of any product: a gelato tub, or a cake / sauce / packaging case. */
+export const priceOf = (slug: string) => extraBySlug(slug)?.price ?? TUB.price;
+/** Name, picture, size and link for any product in the basket. */
+export function productInfo(slug: string) {
+  const extra = extraBySlug(slug);
+  if (extra) return { slug, name: extra.name, image: extraThumb(extra.shape, extra.colour), size: extra.size, price: extra.price, href: "/quick-order", isGelato: false };
+  const f = flavourList.find((x) => x.slug === slug);
+  return f ? { slug, name: f.name, image: fl(f.slug), size: `${TUB.litres}L tub`, price: TUB.price, href: `/flavours/${f.slug}`, isGelato: true } : null;
+}
+/** Gelato tubs only (delivery minimum and tub discounts count tubs). */
+export const tubCount = (lines: CartLine[]) => lines.reduce((sum, line) => sum + (extraBySlug(line.slug) ? 0 : line.qty), 0);
+/** Every item in the basket: tubs, cakes, sauces and packaging. */
+export const itemCount = (lines: CartLine[]) => lines.reduce((sum, line) => sum + line.qty, 0);
 
 export function orderTotals(lines: CartLine[], method: FulfilmentMethod) {
   const tubs = tubCount(lines);
-  const subtotal = tubs * TUB.price;
+  const subtotal = lines.reduce((sum, line) => sum + line.qty * priceOf(line.slug), 0);
   const deliveryFee = method === "delivery" && tubs > 0 && tubs < DELIVERY.freeFromTubs ? DELIVERY.fee : 0;
   return { tubs, subtotal, deliveryFee, total: subtotal + deliveryFee };
 }
@@ -203,7 +217,7 @@ export function orderTotals(lines: CartLine[], method: FulfilmentMethod) {
 export function cartTotals(lines: CartLine[], method: FulfilmentMethod, code: string) {
   const totals = orderTotals(lines, method);
   const rule = DISCOUNTS[code];
-  const applies = !!rule && totals.tubs > 0 && totals.tubs >= (rule.minTubs ?? 0);
+  const applies = !!rule && totals.subtotal > 0 && totals.tubs >= (rule.minTubs ?? 0);
   const discount = applies ? Math.min(totals.subtotal, rule.percent ? Math.round(totals.subtotal * rule.percent) / 100 : rule.amount ?? 0) : 0;
   return { ...totals, discount, total: totals.total - discount };
 }
@@ -244,6 +258,16 @@ export const actions = {
     const cart = existing
       ? state.cart.map((line) => (line.slug === slug ? { ...line, qty: Math.min(99, line.qty + qty) } : line))
       : [...state.cart, { slug, qty }];
+    update({ cart, cartOpen: true });
+  },
+  /** Quick Order: put several products in the basket in one go. */
+  addMany(lines: CartLine[]) {
+    let cart = state.cart;
+    for (const { slug, qty } of lines) {
+      if (qty <= 0) continue;
+      const existing = cart.find((line) => line.slug === slug);
+      cart = existing ? cart.map((line) => (line.slug === slug ? { ...line, qty: Math.min(99, line.qty + qty) } : line)) : [...cart, { slug, qty: Math.min(99, qty) }];
+    }
     update({ cart, cartOpen: true });
   },
   setQty(slug: string, qty: number) {

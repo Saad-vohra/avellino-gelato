@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, BadgePercent, Check, ChevronRight, Heart, Minus, Package, Plus, Repeat, Search, ShoppingBag, SlidersHorizontal, Star, Store, Tag, Trash2, Truck, X } from "lucide-react";
 import { fl, flavourDetails, flavourFamilies, flavourList, pickFlavours } from "./catalog";
 import type { Flavour, FlavourFamily } from "./catalog";
-import { actions, cartTotals, DELIVERY, DISCOUNTS, gbp, orderStatuses, TUB, useStore } from "./store";
+import { actions, cartTotals, DELIVERY, productInfo, DISCOUNTS, gbp, orderStatuses, TUB, useStore } from "./store";
 import type { Order } from "./store";
 import { Stroked } from "./ui";
 
@@ -370,17 +370,17 @@ export function CartPage() {
             <ul className="cart-lines">
               <AnimatePresence initial={false}>
                 {cart.map((line) => {
-                  const f = bySlug(line.slug);
+                  const f = productInfo(line.slug);
                   return f && (
                     <motion.li key={f.slug} layout exit={{ opacity: 0, x: 40 }}>
-                      <a href={`/flavours/${f.slug}`}><img src={fl(f.slug)} alt="" /></a>
-                      <div className="cart-line-info"><a href={`/flavours/${f.slug}`}>{f.name}</a><small>{TUB.litres}L tub · {gbp(TUB.price)} each</small></div>
+                      <a href={f.href}><img src={f.image} alt="" /></a>
+                      <div className="cart-line-info"><a href={f.href}>{f.name}</a><small>{f.size} · {gbp(f.price)} each</small></div>
                       <div className="qty-stepper small">
                         <button type="button" onClick={() => actions.setQty(f.slug, line.qty - 1)} aria-label={`One fewer ${f.name} tub`}><Minus size={14} /></button>
                         <span>{line.qty}</span>
                         <button type="button" onClick={() => actions.setQty(f.slug, line.qty + 1)} aria-label={`One more ${f.name} tub`}><Plus size={14} /></button>
                       </div>
-                      <strong>{gbp(line.qty * TUB.price)}</strong>
+                      <strong>{gbp(line.qty * f.price)}</strong>
                       <button type="button" className="line-remove" onClick={() => actions.remove(f.slug)} aria-label={`Remove ${f.name}`}><Trash2 size={17} /></button>
                     </motion.li>
                   );

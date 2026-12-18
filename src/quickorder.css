@@ -1,0 +1,96 @@
+/* ── Quick Order / bulk order sheet ── */
+.qo-page { padding-bottom: 120px; }
+.qo-page .container { padding-top: 32px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.qo-head { margin-bottom: 18px; }
+.qo-head h1 { font-size: clamp(2.2rem, 4vw, 3.2rem); margin: 0 0 6px; line-height: 1; }
+.qo-head p { margin: 0; opacity: .8; }
+
+.qo-tools { position: sticky; top: 70px; z-index: 20; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--cream); padding: 10px 0; margin-bottom: 8px; }
+.qo-search { flex: 1 1 240px; display: flex; align-items: center; gap: 8px; background: #fff; border: 1.5px solid rgba(107,61,43,.25); border-radius: 99px; padding: 0 14px; height: 42px; }
+.qo-search:focus-within { border-color: var(--chocolate); }
+.qo-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 1rem; color: inherit; }
+.qo-search button { border: 0; background: none; cursor: pointer; color: inherit; display: grid; }
+.qo-chips { display: flex; gap: 6px; }
+.qo-chips button { flex: none; border: 1.5px solid rgba(107,61,43,.3); background: #fff; color: var(--chocolate); border-radius: 99px; padding: 8px 14px; font-weight: 700; font-size: .85rem; cursor: pointer; white-space: nowrap; }
+.qo-chips button.active { background: var(--chocolate); border-color: var(--chocolate); color: var(--cream); }
+.qo-reorder { display: inline-flex; align-items: center; gap: 7px; border: 1.5px solid var(--pink); background: #fff; color: var(--pink); font-weight: 800; border-radius: 99px; padding: 8px 14px; cursor: pointer; white-space: nowrap; }
+
+.qo-table { background: #fff; border-radius: 20px; box-shadow: 0 10px 34px rgba(107,61,43,.08); overflow: hidden; }
+.qo-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 110px 150px 100px 76px; align-items: center; gap: 14px; padding: 8px 20px; border-bottom: 1px solid rgba(107,61,43,.08); }
+.qo-row:hover { background: #fffbea; }
+.qo-row.selected { background: #fff4c4; }
+.qo-header { background: var(--chocolate); color: var(--cream); font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; padding-block: 12px; }
+.qo-header:hover { background: var(--chocolate); }
+.qo-group { padding: 12px 20px 6px; font-family: "Paytone One"; font-size: 1rem; background: #fdf6dc; border-bottom: 1px solid rgba(107,61,43,.1); }
+.qo-c-img img { width: 48px; height: 48px; border-radius: 12px; object-fit: cover; display: block; background: #fff4d6; }
+.qo-c-name { min-width: 0; }
+.qo-c-name strong { display: block; font-size: .98rem; }
+.qo-c-name small { color: rgba(107,61,43,.75); font-size: .8rem; }
+.qo-m-price, .qo-m-total { display: none; }
+.qo-c-price { font-weight: 700; }
+.qo-c-total { font-weight: 800; text-align: right; }
+.qo-c-add { text-align: right; }
+
+.qo-stepper { display: inline-flex; align-items: center; border: 1.5px solid rgba(107,61,43,.3); border-radius: 99px; background: #fff; overflow: hidden; }
+.qo-stepper.on { border-color: var(--pink); box-shadow: 0 0 0 2px rgba(240,5,64,.12); }
+.qo-stepper button { width: 36px; height: 36px; border: 0; background: transparent; color: var(--chocolate); display: grid; place-items: center; cursor: pointer; }
+.qo-stepper button:hover:not(:disabled) { background: var(--yellow); }
+.qo-stepper button:disabled { opacity: .3; cursor: default; }
+.qo-stepper input { width: 38px; border: 0; outline: 0; text-align: center; font-weight: 800; font-size: 1rem; color: var(--chocolate); background: transparent; -moz-appearance: textfield; }
+.qo-stepper input::-webkit-outer-spin-button, .qo-stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.qo-add-one { border: 1.5px solid var(--chocolate); background: transparent; color: var(--chocolate); border-radius: 99px; padding: 7px 14px; font-weight: 800; font-size: .82rem; cursor: pointer; }
+.qo-add-one:hover { background: var(--chocolate); color: var(--cream); }
+.qo-empty { padding: 40px 20px; text-align: center; margin: 0; }
+.qo-note { font-size: .75rem; opacity: .6; margin-top: 12px; }
+
+/* sticky bottom bar */
+.qo-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: var(--chocolate); color: var(--cream); box-shadow: 0 -8px 24px rgba(0,0,0,.18); }
+.qo-bar-inner { display: flex; align-items: center; gap: 14px; padding-block: 12px; }
+.qo-bar-summary { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.qo-bar-summary strong { font-family: "Paytone One"; font-weight: 400; font-size: 1.25rem; }
+.qo-bar-delivery { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; opacity: .85; }
+.qo-clear { border: 1.5px solid rgba(255,247,202,.5); background: transparent; color: var(--cream); border-radius: 99px; padding: 10px 16px; font-weight: 700; cursor: pointer; }
+.qo-clear:disabled { opacity: .4; cursor: default; }
+.qo-bar .button.qo-add-all { display: inline-flex; align-items: center; gap: 8px; background: var(--pink); color: #fff; border-color: var(--pink); white-space: nowrap; }
+.qo-bar .button.qo-add-all:disabled { opacity: .5; cursor: default; }
+.qo-toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 70; background: #1f8a4c; color: #fff; padding: 10px 18px; border-radius: 99px; font-weight: 700; display: flex; align-items: center; gap: 8px; box-shadow: 0 10px 24px rgba(0,0,0,.2); white-space: nowrap; }
+body:has(.qo-bar) .chat-fab { bottom: 96px; }
+
+/* ── phones & small tablets: one compact line per product ── */
+@media (max-width: 860px) {
+  .qo-page { padding-bottom: 96px; }
+  .qo-page .container { padding-top: 14px; }
+  .qo-head { margin-bottom: 4px; }
+  .qo-head h1 { font-size: 1.7rem; }
+  .qo-head p { display: none; }
+
+  .qo-tools { top: 72px; gap: 8px; padding: 8px 0; }
+  .qo-search { flex-basis: 100%; height: 40px; }
+  .qo-chips { flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; margin-inline: -14px; padding-inline: 14px; }
+  .qo-chips::-webkit-scrollbar { display: none; }
+  .qo-chips button { padding: 7px 13px; font-size: .82rem; }
+  .qo-reorder { padding: 7px 12px; font-size: .82rem; }
+
+  .qo-table { border-radius: 16px; }
+  .qo-header, .qo-c-price, .qo-c-total, .qo-c-add { display: none; }
+  .qo-row { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; padding: 8px 10px; }
+  .qo-group { padding: 10px 12px 6px; font-size: .95rem; }
+  .qo-c-img img { width: 44px; height: 44px; border-radius: 10px; }
+  .qo-c-name strong { font-size: .92rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qo-c-name small { font-size: .78rem; }
+  .qo-m-price { display: inline; font-weight: 700; color: var(--chocolate); }
+  .qo-m-total { display: block; font-style: normal; font-weight: 800; font-size: .8rem; color: var(--pink); }
+  .qo-stepper button { width: 38px; height: 38px; }
+  .qo-stepper input { width: 32px; }
+
+  .qo-bar-inner { gap: 10px; padding-block: 10px; }
+  .qo-bar-summary strong { font-size: 1.05rem; }
+  .qo-bar-delivery { font-size: .74rem; }
+  .qo-clear { display: none; }
+  .qo-bar .button.qo-add-all { padding: 12px 18px; }
+  .qo-toast { bottom: 84px; }
+  /* the chat bubble covered the quantity buttons; the bar is the main action here */
+  body:has(.qo-bar) .chat-fab { display: none; }
+}
