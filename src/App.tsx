@@ -317,11 +317,12 @@ function Indulgence() {
     ...pickFlavours("strawberry", "pistachio", "bubblegum-blue", "biscoff", "chocolate-ferrero", "raspberry-ripple").map((f) => [f.name, img(`flavours/cutout/${f.slug}.png`)]),
   ];
   return (
-    <section ref={ref} className="indulgence" aria-label="Unlock a world full of indulgence">
+    <section ref={ref} className="indulgence" aria-label="Earn 2% back on every order as Avellino website credit">
       <div className="indulgence-sticky">
         <motion.div className="indulgence-bg" style={{ scale: bgScale, rotate: bgRotate, borderRadius: bgRadius }} />
         <motion.h2 style={{ scale: titleScale, y: titleY }}>
-          Unlock a world <br /> full of indulgence
+          Earn 2% back <br /> on every order
+          <small className="indulgence-sub">as Avellino website credit</small>
         </motion.h2>
         <motion.div className="indulgence-track" style={{ transform: trackTransform }}>
           {items.map(([name, src]) => (
@@ -3724,6 +3725,7 @@ export default function App() {
         <WholesaleBenefits />
         <Categories />
         <Bestsellers />
+        <Indulgence />
         <WholesaleCta />
       </main>
       <Footer />

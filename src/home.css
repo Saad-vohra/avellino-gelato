@@ -160,3 +160,6 @@
   .hb-sample-buy { gap: 14px; }
   .hb-sample .button.hb-sample-button { flex: 1 1 auto; justify-content: center; }
 }
+
+/* indulgence scene: 2% credit message, short enough for the small circle */
+.indulgence h2 .indulgence-sub { display: block; margin-top: .45em; font-size: .38em; letter-spacing: .02em; opacity: .92; }
