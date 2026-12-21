@@ -66,12 +66,14 @@ import {
   Pencil,
 } from "lucide-react";
 import QRCode from "qrcode";
-import { actions, addDays, cartTotals, defaultsFor, DELIVERY, itemCount, priceOf, productInfo, editDeadline, gbp, getState, orderTotals, suggestOrder, tubCount, TUB, useStore } from "./store";
+import { actions, addDays, cartTotals, defaultsFor, DELIVERY, isSampleOnly, itemCount, priceOf, productInfo, editDeadline, gbp, getState, orderTotals, suggestOrder, tubCount, TUB, useStore } from "./store";
 import type { AccountType, CartLine, Customer, DeliveryAddress, FulfilmentMethod, Order, Payment, PaymentMethod, SavedAddress, SavedPayment } from "./store";
 import { fl, flavourAllergenAdvice, flavourDetails, flavourFamilies, flavourList, flavourMayContain, img, pickFlavours } from "./catalog";
 import type { FlavourFamily } from "./catalog";
 import { Breadcrumbs, BuyBox, CartPage, DeliveryProgress, DiscountBox, OrderTimeline, Rating, RecentlyViewed, Reviews, SearchOverlay, ShopPage, WishlistPage } from "./shop";
 import { IngredientText, Stroked } from "./ui";
+import "./home.css";
+import "./samplecheckout.css";
 import QuickOrderPage from "./quickorder";
 import "swiper/css";
 import "swiper/css/effect-fade";
@@ -163,9 +165,9 @@ function Header() {
   const [open, setOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const closeSearch = useCallback(() => setSearching(false), []);
-  const links = ["Home", "Shop", "Quick Order", "Our Story", "Sell Our Gelato", "Contact"];
+  const links = ["Home", "Flavours", "Wholesale", "Quick Order", "Our Story", "Sell Our Gelato", "Contact"];
   const href = (label: string) =>
-    label === "Home" ? "/" : label === "Shop" ? "/flavours" : label === "Our Story" ? "/about" : `/${label.toLowerCase().replace(/ /g, "-")}`;
+    label === "Home" ? "/" : label === "Flavours" ? "/flavours" : label === "Wholesale" ? "/#wholesale" : label === "Our Story" ? "/about" : `/${label.toLowerCase().replace(/ /g, "-")}`;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 50);
@@ -176,12 +178,12 @@ function Header() {
 
   return (
     <>
-      <div className="announce"><span>Free Leeds delivery on {DELIVERY.minTubs}+ tubs</span><span>Demo store: try code <strong>GELATO10</strong> for 10% off</span></div>
+      <div className="announce"><span>Enquire now: <a href={contactInfo.phoneHref}><strong>{contactInfo.phone.replace("+44 ", "0")}</strong></a></span><span>Next day frozen delivery across UK mainland</span></div>
       <header className={scrolled ? "site-header scrolled" : "site-header"}>
         <Logo />
         <nav className="desktop-nav" aria-label="Main navigation">
           {links.map((link) => (
-            <a href={href(link)} key={link}>
+            <a href={href(link)} key={link} className={link === "Wholesale" ? "nav-wholesale" : undefined}>
               {link}
             </a>
           ))}
@@ -338,26 +340,26 @@ const heroSlides = [
   {
     theme: "berry",
     kind: "cone",
-    kicker: "Handcrafted in London",
-    line1: "Scooped with",
-    accent: "love.",
-    text: "Experience what could be the finest ice cream you’ve ever tasted—crafted to deliver exceptional flavour in every bite.",
+    kicker: "For cafés, restaurants & hospitality",
+    line1: "Premium Italian gelato for",
+    accent: "your business.",
+    text: "Bring authentic, handcrafted gelato to your customers. Discover our wholesale range, premium flavours and next-day frozen delivery across the UK mainland.",
     main: photos.heroCone,
     alt: "A waffle cone with mango, strawberry and pistachio scoops",
     toppings: [toppings.strawberry, toppings.pista, toppings.wafer, toppings.chocolate],
-    note: ["23", "handcrafted flavours"],
+    note: ["23+", "flavours, made in house"],
   },
   {
     theme: "mango",
     kind: "scoop",
-    kicker: "Summer's golden favourite",
+    kicker: "Great Taste 2026 · 2 stars",
     line1: "Mango made",
     accent: "magical.",
-    text: "Ripe Alphonso pulp folded into fresh cream — sunshine in every single spoonful, only while the season lasts.",
+    text: flavourDetails["alphonso-mango"].description,
     main: scoops.mango,
     alt: "A scoop of Alphonso mango ice cream",
     toppings: [toppings.wafer, toppings.pista, toppings.strawberry, toppings.chocolate],
-    note: ["Seasonal", "Alphonso Mango"],
+    note: ["Award-winning", "Alphonso Mango"],
   },
   {
     theme: "mawa",
@@ -365,7 +367,7 @@ const heroSlides = [
     kicker: "Real milk. Real joy.",
     line1: "Taste the",
     accent: "good stuff.",
-    text: "Roasted pistachios folded through fresh milk and double cream — our silky, nutty signature scoop.",
+    text: flavourDetails.pistachio.description,
     main: scoops.pista,
     alt: "A scoop of pistachio gelato",
     toppings: [toppings.chocolate, toppings.pista, toppings.wafer, toppings.strawberry],
@@ -407,11 +409,11 @@ function HeroSlide({ slide, index, show }: { slide: HeroSlideData; index: number
         </motion.div>
         <motion.p custom={2} variants={heroCopy}>{slide.text}</motion.p>
         <motion.div className="hero-buttons" custom={3} variants={heroCopy}>
-          <a className="button" href="#bestsellers">
-            Explore flavours <ArrowRight size={18} />
+          <a className="button" href="#wholesale">
+            Explore wholesale <ArrowRight size={18} />
           </a>
-          <a className="button button-outline" href="#outlets">
-            Find us
+          <a className="button button-outline" href="/sell-our-gelato#trade-form">
+            Become a stockist
           </a>
         </motion.div>
       </div>
@@ -725,8 +727,8 @@ function Categories() {
   return (
     <Reveal className="section categories">
       <div className="container">
-        <SectionTitle eyebrow="THE WORLD OF AVELLINO" script="The world of Avellino">
-          Every kind of <Stroked>happy.</Stroked>
+        <SectionTitle eyebrow="OUR WHOLESALE RANGE" script="Our wholesale range">
+          Create a menu your customers <Stroked>will love.</Stroked>
         </SectionTitle>
         <div className="category-grid">
           {items.map(([name, count, kind, image], i) => (
@@ -735,6 +737,10 @@ function Categories() {
               <span>{count}</span><h3>{name}</h3><ArrowRight />
             </motion.a>
           ))}
+        </div>
+        <div className="hero-buttons hb-range-buttons">
+          <a className="button" href="/flavours">Explore our wholesale range <ArrowRight size={18} /></a>
+          <a className="button button-outline" href="/quick-order">Quick Order</a>
         </div>
       </div>
     </Reveal>
@@ -2178,7 +2184,7 @@ function CheckoutPage() {
   const myBook = book[user.email] ?? { addresses: [], payments: [] };
   const defaults = defaultsFor(user.email);
   const hasSaved = !!defaults.payment || myBook.addresses.length > 0;
-  const [method, setMethod] = useState<FulfilmentMethod>(saved?.method ?? (defaults.address ? "delivery" : "collection"));
+  const [method, setMethod] = useState<FulfilmentMethod>(isSampleOnly(getState().cart) ? "delivery" : saved?.method ?? (defaults.address ? "delivery" : "collection"));
   const [addressChoice, setAddressChoice] = useState<string>(defaults.address?.id ?? "new");
   const [paymentChoice, setPaymentChoice] = useState<string>(defaults.payment?.id ?? "new");
   const [remember, setRemember] = useState(true);
@@ -2194,7 +2200,9 @@ function CheckoutPage() {
   }, []);
 
   const totals = cartTotals(cart, method, discountCode);
-  const shortBy = method === "delivery" ? Math.max(0, DELIVERY.minTubs - totals.tubs) : 0;
+  // a sample box on its own is delivered anywhere in the UK, with no tub minimum
+  const sampleOnly = isSampleOnly(cart);
+  const shortBy = method === "delivery" && !sampleOnly ? Math.max(0, DELIVERY.minTubs - totals.tubs) : 0;
   const payOptions = paymentChoices.filter((p) => (p.id !== "invoice" || user.type === "business") && (p.id !== "collection" || method === "collection"));
   const pay = payOptions.some((p) => p.id === payMethod) ? payMethod : "card";
   // saved payment methods that fit this order (credit account = business only; pay on collection = collection only)
@@ -2224,10 +2232,10 @@ function CheckoutPage() {
     const get = (k: string) => String(data.get(k) ?? "").trim();
     let address: DeliveryAddress | undefined;
     if (method === "delivery") {
-      if (totals.tubs < DELIVERY.minTubs) return setError(`Delivery needs at least ${DELIVERY.minTubs} tubs — please add ${DELIVERY.minTubs - totals.tubs} more or choose collection.`);
+      if (!sampleOnly && totals.tubs < DELIVERY.minTubs) return setError(`Delivery needs at least ${DELIVERY.minTubs} tubs — please add ${DELIVERY.minTubs - totals.tubs} more or choose collection.`);
       const postcode = get("postcode").toUpperCase();
       if (!/^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/.test(postcode)) return setError("Please enter a valid UK postcode.");
-      if (!DELIVERY.postcodePrefixes.some((prefix) => postcode.startsWith(prefix) && /\d/.test(postcode[prefix.length]))) {
+      if (!sampleOnly && !DELIVERY.postcodePrefixes.some((prefix) => postcode.startsWith(prefix) && /\d/.test(postcode[prefix.length]))) {
         return setError("We currently deliver to Leeds (LS) postcodes only — please choose collection instead.");
       }
       address = { line1: get("line1"), line2: get("line2") || undefined, city: get("city"), postcode };
@@ -2336,7 +2344,7 @@ function CheckoutPage() {
                       <input type="radio" name="method" checked={method === "delivery"} onChange={() => { setMethod("delivery"); setError(""); }} />
                       <Truck />
                       <strong>Online delivery</strong>
-                      <small>Leeds (LS) postcodes · Minimum {DELIVERY.minTubs} tubs · Free delivery</small>
+                      <small>{sampleOnly ? "Sample box · UK mainland delivery" : `Leeds (LS) postcodes · Minimum ${DELIVERY.minTubs} tubs · Free delivery`}</small>
                     </label>
                   </div>
                   <AnimatePresence>
@@ -2499,7 +2507,7 @@ function CheckoutPage() {
                 <h2>Order summary</h2>
                 <OrderLines lines={cart} />
                 <DiscountBox />
-                <div className="summary-row"><span>Subtotal ({totals.tubs} {totals.tubs === 1 ? "tub" : "tubs"})</span><span>{gbp(totals.subtotal)}</span></div>
+                <div className="summary-row"><span>Subtotal ({itemCount(cart) === totals.tubs ? `${totals.tubs} ${totals.tubs === 1 ? "tub" : "tubs"}` : `${itemCount(cart)} ${itemCount(cart) === 1 ? "item" : "items"}`})</span><span>{gbp(totals.subtotal)}</span></div>
                 <div className="summary-row"><span>{method === "collection" ? "Collection" : "Delivery"}</span><span>{totals.deliveryFee ? gbp(totals.deliveryFee) : "Free"}</span></div>
                 {totals.discount > 0 && <div className="summary-row saving"><span>Discount · {discountCode}</span><span>−{gbp(totals.discount)}</span></div>}
                 <div className="summary-row total"><span>Total</span><strong>{gbp(totals.total)}</strong></div>
@@ -3251,6 +3259,404 @@ function AccountPage() {
   );
 }
 
+/* ── B2B wholesale homepage sections ──
+   Content below is taken from the live avellinogelato.com site (reviews, Great Taste 2026 awards,
+   brand facts and delivery promise). Do not add testimonials, ratings or awards that aren't genuine. */
+
+/** Genuine trade testimonials, as published on avellinogelato.com. */
+const tradeReviews = [
+  { quote: "Working with Avellino Gelato has been one of the best decisions for our business. Our customers immediately notice the difference, and sales have grown since we added their products to our menu.", name: "Dessert By Akbars", detail: "" },
+  { quote: "We've worked with several suppliers, but we are now supplied solely by Avellino Gelato. This gelato ice cream stands out for its authentic taste and texture.", name: "Independent dessert business owner", detail: "Dessert shop, Bradford" },
+  { quote: "Once we switched to Avellino Gelato every other ice cream feels ordinary. This is truly one of a kind.", name: "Dessert shop owner", detail: "10+ years in the industry" },
+];
+
+/** Great Taste 2026 results. Badge artwork is the official award image already used on the live site. */
+const awardAsset = (file: string) => `https://avellinogelato.com/cdn/shop/t/10/assets/${file}`;
+const greatTaste = [
+  { slug: "alphonso-mango", name: "Alphonso Mango", stars: "2 stars", badge: awardAsset("av-great-taste-2026-2-star.png") },
+  { slug: "coconut-raffaello", name: "Coconut Raffaello", stars: "1 star", badge: awardAsset("av-great-taste-2026-1-star.png") },
+];
+
+/** Verified delivery promise from the live site. */
+const deliveryPromise = "Order before cut-off, receive next working day. UK mainland, fully frozen chain.";
+
+function TrustReviews() {
+  return (
+    <Reveal className="section hb-reviews">
+      <div className="container">
+        <SectionTitle eyebrow="WHAT OUR CUSTOMERS SAY" script="What our customers say">
+          Trusted by gelato lovers. <Stroked>Loved by businesses.</Stroked>
+        </SectionTitle>
+        <p className="hb-lead">Discover why customers and food businesses choose Avellino for premium gelato.</p>
+        <div className="hb-review-track" role="list">
+          {tradeReviews.map((r, i) => (
+            <figure role="listitem" className={`hb-review hb-review-${i}`} key={r.name}>
+              <span className="hb-quote-mark" aria-hidden="true">“</span>
+              <blockquote>{r.quote}</blockquote>
+              <figcaption>
+                <span className="hb-avatar" aria-hidden="true">{r.name[0]}</span>
+                <span><strong>{r.name}</strong>{r.detail && <small>{r.detail}</small>}</span>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </div>
+    </Reveal>
+  );
+}
+
+function AwardsTrust() {
+  const facts = [
+    ["4", "Flavour families", IceCreamBowl],
+    ["23+", "Flavours", Sparkles],
+    ["100%", "Made in house", Milk],
+    ["UK", "Next-day frozen delivery", Truck],
+  ] as const;
+  return (
+    <Reveal className="section hb-awards">
+      <div className="container">
+        <div className="hb-awards-card">
+          <div className="hb-awards-copy">
+            <span className="hb-kicker">Awards &amp; recognition</span>
+            <h2>Great Taste winners <Stroked>2026.</Stroked></h2>
+            <p>Two award-winning flavours — won in our first year of trading, in blind tastings by food experts.</p>
+          </div>
+          <ul className="hb-award-list">
+            {greatTaste.map((a, i) => (
+              <motion.li key={a.slug} initial={{ opacity: 0, scale: 0.9 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }} transition={{ delay: 0.15 + i * 0.12, type: "spring", bounce: 0.35 }}>
+                <a href={`/flavours/${a.slug}`}>
+                  <img src={a.badge} alt={`Great Taste 2026, ${a.stars}`} width={120} height={120} loading="lazy" />
+                  <span><strong>{a.name}</strong><small>Great Taste 2026 · {a.stars}</small></span>
+                  <em>Try it <ArrowRight size={14} /></em>
+                </a>
+              </motion.li>
+            ))}
+          </ul>
+        </div>
+        <ul className="hb-facts">
+          {facts.map(([value, label, Icon]) => (
+            <li key={label}>
+              <span className="hb-fact-icon"><Icon size={20} /></span>
+              <strong><Stroked tone="warm">{value}</Stroked></strong>
+              <span>{label}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Reveal>
+  );
+}
+
+/** Next working day (Mon–Fri) after today, as YYYY-MM-DD. */
+function nextWorkingDay() {
+  const d = new Date();
+  do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Sample box checkout, laid out like the store's Shopify checkout: contact, delivery, payment on the left,
+ * order summary on the right. One £30 box (5 × 500ml tubs), free delivery to any UK postcode.
+ * Demo only: no payment is taken and card numbers are never stored (only the last 4 digits).
+ */
+function SampleCheckoutPage() {
+  const { user } = useStore();
+  const box = productInfo("sample-box")!;
+  const [method, setMethod] = useState<FulfilmentMethod>("delivery");
+  const [pay, setPay] = useState<"card" | "klarna" | "apple">("card");
+  const [card, setCard] = useState({ number: "", expiry: "", cvc: "", name: user?.name ?? "" });
+  const [error, setError] = useState("");
+  const [discountMsg, setDiscountMsg] = useState("");
+  const [busy, setBusy] = useState("");
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const expressRef = useRef<"" | "shop" | "google">("");
+  const [first = "", ...rest] = (user?.name ?? "").split(" ");
+  useEffect(() => {
+    document.title = "Checkout · Avellino Gelato";
+  }, []);
+
+  const express = (which: "shop" | "google") => {
+    expressRef.current = which;
+    formRef.current?.requestSubmit();
+  };
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const get = (k: string) => String(data.get(k) ?? "").trim();
+    const viaExpress = expressRef.current;
+    expressRef.current = "";
+    const email = get("email");
+    if (!/^\S+@\S+\.\S+$/.test(email)) return setError("Enter a valid email address.");
+    let address: DeliveryAddress | undefined;
+    if (method === "delivery") {
+      const postcode = get("postcode").toUpperCase();
+      if (!/^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/.test(postcode)) return setError("Enter a valid UK postcode.");
+      address = { line1: get("address"), line2: get("apartment") || undefined, city: get("city"), postcode };
+    }
+    let payment: Payment;
+    if (viaExpress) {
+      payment = { method: viaExpress === "google" ? "google" : "card", label: viaExpress === "google" ? "Google Pay" : "Shop Pay", status: "Paid" };
+    } else if (pay === "card") {
+      const digits = card.number.replace(/\D/g, "");
+      if (digits.length < 13 || digits.length > 19) return setError("Enter a valid card number.");
+      if (!/^(0[1-9]|1[0-2])\s*\/\s*\d{2}$/.test(card.expiry)) return setError("Enter the expiry date as MM / YY.");
+      if (!/^\d{3,4}$/.test(card.cvc)) return setError("Enter the security code from your card.");
+      if (!card.name.trim()) return setError("Enter the name on your card.");
+      payment = { method: "card", label: "Credit card", detail: `•••• ${digits.slice(-4)}`, status: "Paid" };
+    } else {
+      payment = { method: pay === "apple" ? "apple" : "card", label: pay === "apple" ? "Apple Pay" : "Klarna", status: "Paid" };
+    }
+    setError("");
+    setBusy("Processing…");
+    setCard((c) => ({ ...c, number: "", cvc: "" }));
+    setTimeout(() => {
+      const order = actions.placeSampleOrder({
+        method,
+        date: nextWorkingDay(),
+        slot: method === "delivery" ? "Next working day · free delivery" : "Ready from 2 hours after ordering",
+        address,
+        contact: { name: `${get("first")} ${get("last")}`.trim(), email, phone: "", company: get("company") || undefined },
+        payment,
+      });
+      window.location.href = `/order-confirmation?id=${order.id}`;
+    }, 1800);
+  };
+
+  const summary = (
+    <div className="sc-summary-inner">
+      <div className="sc-line">
+        <span className="sc-thumb"><img src={box.image} alt="" /><b>1</b></span>
+        <span className="sc-line-name"><strong>{box.name}</strong><small>{box.size}</small><small>Flavours chosen by our team</small></span>
+        <span className="sc-line-price">{gbp(box.price)}</span>
+      </div>
+      <div className="sc-discount">
+        <input type="text" placeholder="Discount code" aria-label="Discount code" onChange={() => setDiscountMsg("")} />
+        <button type="button" onClick={() => setDiscountMsg("Discount codes can't be used on the sample box.")}>Apply</button>
+      </div>
+      {discountMsg && <p className="sc-note">{discountMsg}</p>}
+      <div className="sc-row"><span>Subtotal · 1 item</span><span>{gbp(box.price)}</span></div>
+      <div className="sc-row"><span>{method === "delivery" ? "Shipping" : "Pickup"}</span><span className="sc-free">FREE</span></div>
+      <div className="sc-row sc-total"><span>Total</span><span><small>GBP</small> {gbp(box.price)}</span></div>
+    </div>
+  );
+
+  return (
+    <div className="sc-page">
+      <header className="sc-header">
+        <div className="sc-header-inner">
+          <Logo />
+          <a href="/" aria-label="Back to the shop"><ShoppingBag size={20} /></a>
+        </div>
+      </header>
+      <button type="button" className="sc-summary-toggle" aria-expanded={summaryOpen} onClick={() => setSummaryOpen((o) => !o)}>
+        <span>{summaryOpen ? "Hide" : "Show"} order summary <ChevronDown size={16} className={summaryOpen ? "open" : ""} /></span>
+        <strong>{gbp(box.price)}</strong>
+      </button>
+      {summaryOpen && <div className="sc-summary sc-summary-mobile">{summary}</div>}
+      <div className="sc-grid">
+        <main className="sc-main">
+          <form ref={formRef} onSubmit={submit} noValidate={false}>
+            <p className="sc-express-label">Express checkout</p>
+            <div className="sc-express">
+              <button type="button" className="sc-shop" onClick={() => express("shop")}>Shop Pay</button>
+              <button type="button" className="sc-gpay" onClick={() => express("google")}><b>G</b> Pay</button>
+            </div>
+            <div className="sc-or"><span>OR</span></div>
+
+            <h2>Contact</h2>
+            <input className="sc-input" name="email" type="email" placeholder="Email" defaultValue={user?.email ?? ""} required autoComplete="email" />
+            <label className="sc-check"><input type="checkbox" name="news" /> Email me with news and offers</label>
+
+            <h2>Delivery</h2>
+            <div className="sc-toggle" role="radiogroup" aria-label="Delivery method">
+              <button type="button" role="radio" aria-checked={method === "delivery"} className={method === "delivery" ? "active" : ""} onClick={() => setMethod("delivery")}><Truck size={16} /> Ship</button>
+              <button type="button" role="radio" aria-checked={method === "collection"} className={method === "collection" ? "active" : ""} onClick={() => setMethod("collection")}><MapPin size={16} /> Pickup</button>
+            </div>
+            <label className="sc-field"><small>Country/Region</small>
+              <select name="country" defaultValue="United Kingdom"><option>United Kingdom</option></select>
+            </label>
+            <div className="sc-two">
+              <input className="sc-input" name="first" placeholder="First name" defaultValue={first} required autoComplete="given-name" />
+              <input className="sc-input" name="last" placeholder="Last name" defaultValue={rest.join(" ")} required autoComplete="family-name" />
+            </div>
+            {method === "delivery" ? (
+              <>
+                <input className="sc-input" name="company" placeholder="Company (optional)" defaultValue={user?.company ?? ""} autoComplete="organization" />
+                <input className="sc-input" name="address" placeholder="Address" required autoComplete="address-line1" />
+                <input className="sc-input" name="apartment" placeholder="Apartment, suite, etc. (optional)" autoComplete="address-line2" />
+                <div className="sc-two">
+                  <input className="sc-input" name="city" placeholder="City" required autoComplete="address-level2" />
+                  <input className="sc-input" name="postcode" placeholder="Postcode" required autoComplete="postal-code" />
+                </div>
+                <h3>Shipping method</h3>
+                <div className="sc-ship">
+                  <span><strong>Free sample box delivery</strong><small>Next working day · any UK postcode · frozen</small></span>
+                  <strong>FREE</strong>
+                </div>
+              </>
+            ) : (
+              <div className="sc-ship">
+                <span><strong>{contactInfo.hqName}</strong><small>{contactInfo.hqLines.join(", ")} · Usually ready in 2 hours</small></span>
+                <strong>FREE</strong>
+              </div>
+            )}
+
+            <h2>Payment</h2>
+            <p className="sc-sub">All transactions are secure and encrypted.</p>
+            <div className="sc-pay">
+              <button type="button" className={pay === "card" ? "active" : ""} onClick={() => setPay("card")}><CreditCard size={20} /> Credit card</button>
+              <button type="button" className={pay === "klarna" ? "active" : ""} onClick={() => setPay("klarna")}><span className="sc-klarna">Klarna.</span> Klarna</button>
+              <button type="button" className={pay === "apple" ? "active" : ""} onClick={() => setPay("apple")}><Smartphone size={20} /> Apple Pay</button>
+            </div>
+            {pay === "card" ? (
+              <div className="sc-card">
+                <input className="sc-input" inputMode="numeric" placeholder="Card number" autoComplete="cc-number" value={card.number} onChange={(e) => setCard({ ...card, number: e.target.value.replace(/[^\d ]/g, "").slice(0, 23) })} />
+                <div className="sc-two">
+                  <input className="sc-input" placeholder="Expiration date (MM / YY)" autoComplete="cc-exp" value={card.expiry} onChange={(e) => setCard({ ...card, expiry: e.target.value.slice(0, 7) })} />
+                  <input className="sc-input" inputMode="numeric" placeholder="Security code" autoComplete="cc-csc" value={card.cvc} onChange={(e) => setCard({ ...card, cvc: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
+                </div>
+                <input className="sc-input" placeholder="Name on card" autoComplete="cc-name" value={card.name} onChange={(e) => setCard({ ...card, name: e.target.value })} />
+                <label className="sc-check"><input type="checkbox" defaultChecked /> Use shipping address as billing address</label>
+              </div>
+            ) : (
+              <p className="sc-redirect">After clicking "Pay now", you'll be asked to confirm with {pay === "apple" ? "Apple Pay" : "Klarna"}.</p>
+            )}
+            {error && <p className="sc-error" role="alert">{error}</p>}
+            <button type="submit" className="sc-pay-now" disabled={!!busy}>{busy || "Pay now"}</button>
+            <p className="sc-demo"><Lock size={13} /> Demo checkout: no payment is taken.</p>
+          </form>
+        </main>
+        <aside className="sc-summary sc-summary-desktop" aria-label="Order summary">{summary}</aside>
+      </div>
+    </div>
+  );
+}
+
+/** £30 trial box for prospective trade customers: order in two clicks (this button, then pay at checkout). */
+function SampleBoxOffer() {
+  // the box is a surprise selection, so show a different mix of scoops on each visit
+  // (only these flavours have transparent cut-out photos in public/images/flavours/cutout)
+  const preview = useMemo(() => pickFlavours("biscoff", "bubblegum-blue", "chocolate-ferrero", "pistachio", "raspberry-ripple", "salted-caramel", "strawberry").sort(() => Math.random() - 0.5).slice(0, 5), []);
+  // click 1 of 2: straight to the sample box checkout (click 2 is "Pay now")
+  const order = () => {
+    window.location.href = "/sample-checkout";
+  };
+  return (
+    <Reveal className="section hb-sample">
+      <div className="container" id="sample-box">
+        <div className="hb-sample-card">
+          <div className="hb-sample-visual" aria-hidden="true">
+            <div className="hb-sample-box">
+              {preview.map((f, i) => (
+                <motion.img key={f.slug} className={`hb-sample-scoop s-${i}`} src={img(`flavours/cutout/${f.slug}.png`)} alt="" initial={{ y: 60, opacity: 0 }} whileInView={{ y: 0, opacity: 1 }} viewport={{ once: true }} transition={{ delay: 0.15 + i * 0.08, type: "spring", bounce: 0.45 }} />
+              ))}
+              <span className="hb-sample-lid">5 surprise flavours</span>
+            </div>
+          </div>
+          <div className="hb-sample-copy">
+            <span className="hb-kicker">New to Avellino?</span>
+            <h2>Try before <Stroked>you stock.</Stroked></h2>
+            <p>Order a sample box and taste 5 of our flavours with your team before you place your first wholesale order.</p>
+            <ul className="hb-sample-points">
+              <li><Check size={18} /> 5 × 500ml sample tubs, flavours chosen by our team</li>
+              <li><Check size={18} /> A mix from our 23+ handcrafted flavours</li>
+              <li><Check size={18} /> Free delivery to any UK postcode</li>
+            </ul>
+            <div className="hb-sample-buy">
+              <strong className="hb-sample-price">{gbp(priceOf("sample-box"))}</strong>
+              <button type="button" className="button hb-sample-button" onClick={order}>Order sample box <ArrowRight size={18} /></button>
+            </div>
+            <small className="hb-sample-note">One box per business · You'll go straight to secure checkout.</small>
+          </div>
+        </div>
+      </div>
+    </Reveal>
+  );
+}
+
+function WholesaleIntro() {
+  const venues = [[Coffee, "Cafés & coffee shops"], [UtensilsCrossed, "Restaurants"], [Hotel, "Hotels & hospitality"], [Store, "Dessert parlours"], [IceCreamBowl, "Ice cream shops"], [PartyPopper, "Caterers"]] as const;
+  return (
+    <section className="section hb-intro wave-top" id="wholesale" aria-labelledby="hb-intro-title">
+      <div className="container hb-intro-grid">
+        <motion.div className="hb-intro-photo" initial={{ opacity: 0, x: -40 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, amount: 0.3 }} transition={{ duration: 0.7 }}>
+          <img src={photos.parlour} alt="A bright gelato counter in a café" loading="lazy" />
+          <span className="hb-intro-tag"><BadgeCheck size={18} /> 100% of our gelato is made in house</span>
+        </motion.div>
+        <motion.div initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.3 }} transition={{ duration: 0.6 }}>
+          <span className="script">Wholesale</span>
+          <h2 id="hb-intro-title">Bring premium gelato to <Stroked>your business.</Stroked></h2>
+          <p>From independent cafés to restaurants and hospitality venues, Avellino helps businesses serve exceptional gelato with a premium range of handcrafted flavours.</p>
+          <ul className="hb-venues">
+            {venues.map(([Icon, label]) => <li key={label}><Icon size={18} /> {label}</li>)}
+          </ul>
+          <div className="hero-buttons">
+            <a className="button" href="/sell-our-gelato#trade-form">Become a stockist <ArrowRight size={18} /></a>
+            <a className="button button-outline" href="/flavours">Explore our range</a>
+          </div>
+        </motion.div>
+      </div>
+    </section>
+  );
+}
+
+function WholesaleBenefits() {
+  const benefits = [
+    [Sparkles, "Premium quality", "Handcrafted gelato made with fresh milk and double cream, with a focus on quality ingredients and flavour."],
+    [IceCreamBowl, "A flavour for every menu", "23+ flavours across fruity, chocolate & nutty, cookies & treats and creamy classics — for cafés, restaurants and dessert menus."],
+    [Headset, "Business partnership", "A wholesale-focused experience that helps you discover the right products for your customers."],
+    [Truck, "UK delivery", "Next-day frozen delivery across the UK mainland, kept in a fully frozen chain."],
+  ] as const;
+  return (
+    <Reveal className="section hb-benefits">
+      <div className="container">
+        <SectionTitle eyebrow="WHY BUSINESSES CHOOSE US" script="Why businesses choose us">
+          Why cafés &amp; restaurants <Stroked>choose Avellino.</Stroked>
+        </SectionTitle>
+        <div className="hb-benefit-grid">
+          {benefits.map(([Icon, title, text], i) => (
+            <motion.article className="hb-benefit" key={title} initial={{ opacity: 0, y: 36 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.3 }} transition={{ delay: i * 0.08, duration: 0.5 }}>
+              <span className="hb-benefit-icon"><Icon size={24} /></span>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </motion.article>
+          ))}
+        </div>
+        <div className="hb-delivery">
+          <span className="hb-delivery-icon"><Truck size={26} /></span>
+          <div>
+            <strong>Questions about delivery or supply?</strong>
+            <span>{deliveryPromise} Call our team to talk it through.</span>
+          </div>
+          <a className="button button-cream" href={contactInfo.phoneHref}><Phone size={17} /> {contactInfo.phone}</a>
+        </div>
+      </div>
+    </Reveal>
+  );
+}
+
+function WholesaleCta() {
+  return (
+    <Reveal className="section hb-cta">
+      <div className="container">
+        <div className="hb-cta-card">
+          <img className="hb-cta-scoop hb-cta-scoop-a" src={img("flavours/cutout/pistachio.png")} alt="" loading="lazy" />
+          <img className="hb-cta-scoop hb-cta-scoop-b" src={img("flavours/cutout/raspberry-ripple.png")} alt="" loading="lazy" />
+          <span className="hb-kicker">Trade &amp; wholesale</span>
+          <h2>Looking for a premium gelato supplier?</h2>
+          <p>Partner with Avellino Gelato and discover a premium range of flavours for your café, restaurant or hospitality business.</p>
+          <div className="hero-buttons">
+            <a className="button button-cream" href="/sell-our-gelato#trade-form">Become a stockist <ArrowRight size={18} /></a>
+            <a className="button hb-button-ghost" href="/contact">Contact our team</a>
+          </div>
+          <a className="hb-cta-phone" href={contactInfo.phoneHref}><Phone size={16} /> Enquire now: {contactInfo.phone}</a>
+        </div>
+      </div>
+    </Reveal>
+  );
+}
+
 function SimplePage({ type }: { type: "about" | "contact" }) {
   const content = {
     about: ["Our Story", "Pure, delicious and made to be remembered."],
@@ -3291,6 +3697,7 @@ export default function App() {
   const storefront = /^\/(quick-order|bulk-order)\b/.test(path) ? <QuickOrderPage /> : path.startsWith("/cart") ? <CartPage /> : path.startsWith("/wishlist") ? <WishlistPage /> : /^\/(flavours|shop|products|collections)\b/.test(path) ? <ShopPage /> : null;
   if (path.startsWith("/sell-our-gelato") || path.startsWith("/outlets")) return <WholesalePage />;
   if (path.startsWith("/login")) return <LoginPage />;
+  if (path.startsWith("/sample-checkout")) return <SampleCheckoutPage />;
   if (path.startsWith("/checkout")) return <CheckoutPage />;
   if (path.startsWith("/order-confirmation")) return <OrderConfirmationPage />;
   if (path.startsWith("/account")) return <AccountPage />;
@@ -3310,16 +3717,14 @@ export default function App() {
       <main>
         <Hero ready={loaded} />
         <Marquee />
-        <StatsPromises />
-        <Bestsellers />
-        <Indulgence />
-        <FlavourWheel />
+        <TrustReviews />
+        <AwardsTrust />
+        <SampleBoxOffer />
+        <WholesaleIntro />
+        <WholesaleBenefits />
         <Categories />
-        <Process />
-        <OffersExperience />
-        <Testimonials />
-        <Outlets />
-        <ContactNewsletter />
+        <Bestsellers />
+        <WholesaleCta />
       </main>
       <Footer />
     </>

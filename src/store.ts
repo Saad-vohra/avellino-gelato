@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { extraProducts, extraThumb, fl, flavourList } from "./catalog";
+import { extraProducts, extraThumb, fl, flavourList, SAMPLE_BOX } from "./catalog";
 
 /**
  * DEMO ordering store: basket, account and orders live in this browser's localStorage only.
@@ -197,12 +197,16 @@ export const priceOf = (slug: string) => extraBySlug(slug)?.price ?? TUB.price;
 /** Name, picture, size and link for any product in the basket. */
 export function productInfo(slug: string) {
   const extra = extraBySlug(slug);
-  if (extra) return { slug, name: extra.name, image: extraThumb(extra.shape, extra.colour), size: extra.size, price: extra.price, href: "/quick-order", isGelato: false };
+  if (extra) return { slug, name: extra.name, image: extraThumb(extra.shape, extra.colour), size: extra.size, price: extra.price, href: slug === SAMPLE_BOX ? "/#sample-box" : "/quick-order", isGelato: false };
   const f = flavourList.find((x) => x.slug === slug);
   return f ? { slug, name: f.name, image: fl(f.slug), size: `${TUB.litres}L tub`, price: TUB.price, href: `/flavours/${f.slug}`, isGelato: true } : null;
 }
 /** Gelato tubs only (delivery minimum and tub discounts count tubs). */
 export const tubCount = (lines: CartLine[]) => lines.reduce((sum, line) => sum + (extraBySlug(line.slug) ? 0 : line.qty), 0);
+/** A basket holding only the sample box: delivered without the tub minimum. */
+export const isSampleOnly = (lines: CartLine[]) => lines.length > 0 && lines.every((l) => l.slug === SAMPLE_BOX);
+/** Most units of one product allowed in the basket (one sample box per order). */
+const maxQty = (slug: string) => (slug === SAMPLE_BOX ? 1 : 99);
 /** Every item in the basket: tubs, cakes, sauces and packaging. */
 export const itemCount = (lines: CartLine[]) => lines.reduce((sum, line) => sum + line.qty, 0);
 
@@ -256,8 +260,8 @@ export const actions = {
   addTub(slug: string, qty = 1) {
     const existing = state.cart.find((line) => line.slug === slug);
     const cart = existing
-      ? state.cart.map((line) => (line.slug === slug ? { ...line, qty: Math.min(99, line.qty + qty) } : line))
-      : [...state.cart, { slug, qty }];
+      ? state.cart.map((line) => (line.slug === slug ? { ...line, qty: Math.min(maxQty(slug), line.qty + qty) } : line))
+      : [...state.cart, { slug, qty: Math.min(maxQty(slug), qty) }];
     update({ cart, cartOpen: true });
   },
   /** Quick Order: put several products in the basket in one go. */
@@ -266,12 +270,35 @@ export const actions = {
     for (const { slug, qty } of lines) {
       if (qty <= 0) continue;
       const existing = cart.find((line) => line.slug === slug);
-      cart = existing ? cart.map((line) => (line.slug === slug ? { ...line, qty: Math.min(99, line.qty + qty) } : line)) : [...cart, { slug, qty: Math.min(99, qty) }];
+      cart = existing ? cart.map((line) => (line.slug === slug ? { ...line, qty: Math.min(maxQty(slug), line.qty + qty) } : line)) : [...cart, { slug, qty: Math.min(maxQty(slug), qty) }];
     }
     update({ cart, cartOpen: true });
   },
   setQty(slug: string, qty: number) {
-    update({ cart: qty <= 0 ? state.cart.filter((l) => l.slug !== slug) : state.cart.map((l) => (l.slug === slug ? { ...l, qty: Math.min(99, qty) } : l)) });
+    update({ cart: qty <= 0 ? state.cart.filter((l) => l.slug !== slug) : state.cart.map((l) => (l.slug === slug ? { ...l, qty: Math.min(maxQty(slug), qty) } : l)) });
+  },
+  /** Sample box "buy now": put one box in the basket (without opening the drawer) so checkout is the next step. */
+  buySampleBox() {
+    const has = state.cart.some((l) => l.slug === SAMPLE_BOX);
+    update({ cart: has ? state.cart : [...state.cart, { slug: SAMPLE_BOX, qty: 1 }], cartOpen: false });
+  },
+  /** Sample box checkout: one £30 box, free delivery to any UK postcode. Leaves the rest of the basket alone. */
+  placeSampleOrder(details: Pick<Order, "method" | "date" | "slot" | "address" | "contact" | "payment">): Order {
+    const price = priceOf(SAMPLE_BOX);
+    const order: Order = {
+      ...details,
+      id: `AVG-${Date.now().toString().slice(-6)}`,
+      createdAt: new Date().toISOString(),
+      email: state.user?.email ?? details.contact.email,
+      lines: [{ slug: SAMPLE_BOX, qty: 1 }],
+      notes: "Sample box: 5 × 500ml tubs, flavours chosen by our team",
+      subtotal: price,
+      deliveryFee: 0,
+      total: price,
+      status: "Received",
+    };
+    update({ orders: [order, ...state.orders], cart: state.cart.filter((l) => l.slug !== SAMPLE_BOX) });
+    return order;
   },
   remove(slug: string) {
     update({ cart: state.cart.filter((l) => l.slug !== slug) });

@@ -84,8 +84,8 @@ export const pickFlavours = (...slugs: string[]) => slugs.map((slug) => {
 
 /* ── Trade extras: cakes, sauces and packaging (DEMO items — names, sizes and prices are placeholders) ── */
 
-export type ExtraGroup = "Gelato Cakes" | "Sauces & Toppings" | "Packaging";
-export type ExtraProduct = { slug: string; name: string; group: ExtraGroup; size: string; price: number; colour: string; shape: "cake" | "bottle" | "cup" | "spoon" | "cone" };
+export type ExtraGroup = "Gelato Cakes" | "Sauces & Toppings" | "Packaging" | "Sample Box";
+export type ExtraProduct = { slug: string; name: string; group: ExtraGroup; size: string; price: number; colour: string; shape: "cake" | "bottle" | "cup" | "spoon" | "cone" | "box" };
 
 /** Simple drawn thumbnail for products that don't have a photo yet. */
 export const extraThumb = (shape: ExtraProduct["shape"], colour: string) => {
@@ -94,6 +94,7 @@ export const extraThumb = (shape: ExtraProduct["shape"], colour: string) => {
     bottle: `<rect x="24" y="14" width="16" height="8" rx="2" fill="#6b3d2b"/><path d="M20 24 h24 v22 a4 4 0 0 1 -4 4 h-16 a4 4 0 0 1 -4 -4 Z" fill="${colour}"/><rect x="22" y="31" width="20" height="10" rx="2" fill="#fff7ca"/>`,
     cup: `<path d="M17 20 h30 l-4 28 h-22 Z" fill="${colour}"/><rect x="15" y="16" width="34" height="5" rx="2" fill="#6b3d2b"/><rect x="21" y="29" width="22" height="6" fill="#fff7ca"/>`,
     spoon: `<ellipse cx="32" cy="20" rx="8" ry="10" fill="${colour}"/><rect x="29" y="28" width="6" height="22" rx="3" fill="${colour}"/>`,
+    box: `<rect x="12" y="26" width="40" height="24" rx="3" fill="${colour}"/><path d="M12 26 L20 16 H44 L52 26 Z" fill="#fff7ca"/><rect x="29" y="16" width="6" height="34" fill="#f00540"/><circle cx="20" cy="38" r="3" fill="#fff7ca"/><circle cx="44" cy="38" r="3" fill="#fff7ca"/>`,
     cone: `<path d="M20 24 L44 24 L32 52 Z" fill="${colour}"/><path d="M24 30 L40 30 M26 36 L38 36 M28 42 L36 42" stroke="#6b3d2b" stroke-width="1.5"/><circle cx="32" cy="20" r="10" fill="#f9b8c7"/>`,
   };
   return `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#fff4d6"/>${art[shape]}</svg>`)}`;
@@ -114,4 +115,8 @@ export const extraProducts: ExtraProduct[] = [
   { slug: "cups-12oz", name: "Gelato Cups 12oz", group: "Packaging", size: "Case of 500", price: 38, colour: "#f00540", shape: "cup" },
   { slug: "spoons-wooden", name: "Wooden Tasting Spoons", group: "Packaging", size: "Case of 1000", price: 12, colour: "#d9b892", shape: "spoon" },
   { slug: "cones-waffle", name: "Waffle Cones", group: "Packaging", size: "Box of 200", price: 24, colour: "#e3a857", shape: "cone" },
+  // Trial box for new trade customers (sold from the homepage, not listed in Quick Order)
+  { slug: "sample-box", name: "Sample Box – 5 Flavours", group: "Sample Box", size: "5 × 500ml sample tubs", price: 30, colour: "#6b3d2b", shape: "box" },
 ];
+
+export const SAMPLE_BOX = "sample-box";

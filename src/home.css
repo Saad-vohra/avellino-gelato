@@ -1,0 +1,162 @@
+/* ── B2B wholesale homepage (reviews, awards, wholesale intro, benefits, CTA) ── */
+
+/* header: make the wholesale journey easy to spot */
+.desktop-nav a.nav-wholesale { color: var(--pink); }
+.desktop-nav a.nav-wholesale::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--pink); margin-right: 6px; vertical-align: middle; }
+
+.hb-kicker { display: inline-block; font-size: .74rem; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; color: var(--pink); margin-bottom: 14px; }
+.hb-lead { max-width: 620px; font-size: 1.08rem; line-height: 1.6; margin: -30px 0 40px; }
+
+/* reviews */
+.hb-reviews { background: #fff; }
+.hb-review-track { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+.hb-review { position: relative; margin: 0; background: var(--cream); border-radius: 28px; padding: 76px 30px 28px; display: flex; flex-direction: column; box-shadow: 0 14px 34px rgba(107,61,43,.08); transition: transform .3s, box-shadow .3s; }
+.hb-review:hover { transform: translateY(-6px); box-shadow: 0 22px 44px rgba(107,61,43,.14); }
+.hb-review-0 { background: var(--pink); color: #fff; }
+.hb-quote-mark { position: absolute; top: 18px; left: 28px; font: 400 5rem/1 "Paytone One"; color: var(--pink); opacity: .5; }
+.hb-review-0 .hb-quote-mark { color: #fff; opacity: .6; }
+.hb-review blockquote { margin: 0 0 26px; font-size: 1.06rem; line-height: 1.65; font-weight: 500; flex: 1; }
+.hb-review figcaption { display: flex; align-items: center; gap: 12px; padding-top: 18px; border-top: 1px solid rgba(107,61,43,.15); }
+.hb-review-0 figcaption { border-color: rgba(255,255,255,.3); }
+.hb-avatar { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--chocolate); color: var(--cream); font: 400 1.1rem "Paytone One"; }
+.hb-review-0 .hb-avatar { background: #fff; color: var(--pink); }
+.hb-review figcaption strong { display: block; font-size: .95rem; }
+.hb-review figcaption small { font-size: .8rem; opacity: .8; }
+
+/* awards + brand facts */
+.hb-awards { padding-top: 40px; }
+.hb-awards-card { display: grid; grid-template-columns: 1fr 1.1fr; gap: 40px; align-items: center; background: var(--chocolate); color: var(--cream); border-radius: 34px; padding: 50px; }
+.hb-awards-card .hb-kicker { color: var(--accent); }
+.hb-awards-copy h2 { font-size: clamp(2.3rem, 4vw, 3.6rem); line-height: 1; margin: 0 0 16px; color: var(--cream); }
+.hb-awards-copy p { line-height: 1.6; margin: 0; opacity: .9; }
+.hb-award-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.hb-award-list a { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; background: var(--cream); color: var(--chocolate); border-radius: 24px; padding: 24px 18px 20px; height: 100%; transition: transform .3s; }
+.hb-award-list a:hover { transform: translateY(-6px) rotate(-1deg); }
+.hb-award-list img { width: 120px; height: 120px; object-fit: contain; }
+.hb-award-list strong { display: block; font-family: "Paytone One"; font-weight: 400; font-size: 1.15rem; }
+.hb-award-list small { font-size: .8rem; }
+.hb-award-list em { font-style: normal; font-weight: 800; font-size: .82rem; color: var(--pink); display: inline-flex; align-items: center; gap: 4px; }
+.hb-facts { list-style: none; margin: 22px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.hb-facts li { background: #fff; border-radius: 24px; padding: 24px 18px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; box-shadow: 0 10px 26px rgba(107,61,43,.07); }
+.hb-fact-icon { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--yellow); color: var(--pink); }
+.hb-facts strong { font: 400 clamp(2rem, 3.4vw, 2.8rem) "Paytone One"; color: var(--pink); line-height: 1.1; }
+.hb-facts li > span:last-child { font-weight: 800; font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; }
+
+/* wholesale intro */
+.hb-intro { background: var(--peach); scroll-margin-top: 80px; }
+.hb-intro-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; align-items: center; }
+.hb-intro-photo { position: relative; }
+.hb-intro-photo img { width: 100%; height: 520px; object-fit: cover; border-radius: 34px; display: block; }
+.hb-intro-tag { position: absolute; left: 22px; bottom: 22px; display: inline-flex; align-items: center; gap: 8px; background: var(--cream); color: var(--chocolate); font-weight: 800; font-size: .88rem; padding: 12px 16px; border-radius: 99px; box-shadow: 0 10px 24px rgba(0,0,0,.15); }
+.hb-intro-tag svg { color: var(--pink); }
+.hb-intro h2 { font-size: clamp(2.4rem, 4.4vw, 4rem); line-height: 1; margin: 10px 0 20px; }
+.hb-intro p { font-size: 1.06rem; line-height: 1.7; margin: 0 0 24px; }
+.hb-venues { list-style: none; padding: 0; margin: 0 0 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hb-venues li { display: flex; align-items: center; gap: 9px; background: #fff; border-radius: 14px; padding: 12px 14px; font-weight: 700; font-size: .92rem; }
+.hb-venues svg { color: var(--pink); flex: none; }
+
+/* benefits + delivery */
+.hb-benefit-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+.hb-benefit { background: #fff; border-radius: 28px; padding: 30px 26px; box-shadow: 0 12px 30px rgba(107,61,43,.07); transition: transform .3s, box-shadow .3s; }
+.hb-benefit:hover { transform: translateY(-8px); box-shadow: 0 20px 40px rgba(107,61,43,.13); }
+.hb-benefit-icon { width: 58px; height: 58px; border-radius: 18px; display: grid; place-items: center; background: var(--accent); color: var(--chocolate); margin-bottom: 22px; }
+.hb-benefit:nth-child(even) .hb-benefit-icon { background: var(--pink); color: #fff; }
+.hb-benefit h3 { font-size: 1.3rem; margin: 0 0 10px; }
+.hb-benefit p { margin: 0; line-height: 1.6; font-size: .94rem; }
+.hb-delivery { margin-top: 22px; display: flex; align-items: center; gap: 20px; background: var(--chocolate); color: var(--cream); border-radius: 26px; padding: 22px 26px; }
+.hb-delivery-icon { flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--pink); color: #fff; }
+.hb-delivery > div { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.hb-delivery strong { font-family: "Paytone One"; font-weight: 400; font-size: 1.2rem; }
+.hb-delivery > div > span { opacity: .85; font-size: .92rem; }
+.hb-delivery .button { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+
+/* range buttons under the flavour families */
+.hb-range-buttons { justify-content: center; margin-top: 40px; }
+
+/* closing CTA */
+.hb-cta-card { position: relative; overflow: hidden; text-align: center; background: var(--pink); color: #fff; border-radius: 40px; padding: 80px 40px; }
+.hb-cta-card .hb-kicker { color: var(--accent); }
+.hb-cta-card h2 { font-size: clamp(2.3rem, 5vw, 4.4rem); line-height: 1; max-width: 820px; margin: 0 auto 18px; color: #fff; }
+.hb-cta-card p { max-width: 620px; margin: 0 auto 30px; font-size: 1.08rem; line-height: 1.6; }
+.hb-cta-card .hero-buttons { justify-content: center; position: relative; z-index: 1; }
+.hb-cta-card .button.hb-button-ghost { background: transparent; color: #fff; border: 2px solid #fff; box-shadow: none; }
+.hb-cta-phone { display: inline-flex; align-items: center; gap: 7px; margin-top: 24px; font-weight: 800; color: #fff; position: relative; z-index: 1; }
+.hb-cta-scoop { position: absolute; width: 190px; pointer-events: none; filter: drop-shadow(0 14px 16px rgba(0,0,0,.18)); }
+.hb-cta-scoop-a { left: -30px; bottom: -40px; transform: rotate(-14deg); }
+.hb-cta-scoop-b { right: -24px; top: -36px; transform: rotate(16deg); }
+
+/* ── responsive ── */
+@media (max-width: 1100px) {
+  .hb-benefit-grid { grid-template-columns: 1fr 1fr; }
+  .hb-awards-card { grid-template-columns: 1fr; padding: 40px; }
+  .hb-intro-grid { gap: 40px; }
+  .hb-intro-photo img { height: 440px; }
+}
+@media (max-width: 860px) {
+  .hb-lead { margin: -24px 0 28px; font-size: 1rem; }
+  /* reviews become a swipeable carousel */
+  .hb-review-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 14px; gap: 14px; margin-inline: -14px; padding: 4px 14px 18px; scrollbar-width: none; }
+  .hb-review-track::-webkit-scrollbar { display: none; }
+  .hb-review { flex: 0 0 84%; scroll-snap-align: start; padding: 64px 22px 22px; }
+  .hb-quote-mark { top: 12px; left: 22px; font-size: 4.2rem; }
+  .hb-review:hover { transform: none; }
+  .hb-review blockquote { font-size: 1rem; }
+  .hb-awards-card { padding: 30px 22px; border-radius: 26px; gap: 26px; }
+  .hb-award-list { gap: 10px; }
+  .hb-award-list a { padding: 18px 10px 16px; border-radius: 20px; }
+  .hb-award-list img { width: 92px; height: 92px; }
+  .hb-award-list strong { font-size: 1rem; }
+  .hb-facts { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hb-facts li { padding: 18px 10px; border-radius: 20px; }
+  .hb-intro-grid { grid-template-columns: 1fr; }
+  .hb-intro-photo img { height: 300px; border-radius: 26px; }
+  .hb-venues li { padding: 10px 12px; font-size: .85rem; }
+  .hb-benefit-grid { grid-template-columns: 1fr; gap: 12px; }
+  .hb-benefit { display: grid; grid-template-columns: 52px 1fr; column-gap: 16px; padding: 22px 20px; border-radius: 22px; }
+  .hb-benefit-icon { width: 52px; height: 52px; border-radius: 16px; margin: 0; grid-row: span 2; }
+  .hb-benefit h3 { font-size: 1.15rem; margin-bottom: 4px; }
+  .hb-benefit:hover { transform: none; }
+  .hb-delivery { flex-direction: column; align-items: flex-start; gap: 14px; padding: 22px; }
+  .hb-delivery .button { width: 100%; justify-content: center; }
+  .hb-cta-card { padding: 60px 22px; border-radius: 28px; }
+  .hb-cta-card .hero-buttons .button { width: 100%; justify-content: center; }
+  .hb-cta-scoop { width: 120px; opacity: .5; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hb-review, .hb-benefit, .hb-award-list a { transition: none; }
+}
+
+/* sample box offer for new trade customers */
+.hb-sample { padding-top: 20px; scroll-margin-top: 80px; }
+.hb-sample .container { scroll-margin-top: 90px; }
+.hb-sample-card { display: grid; grid-template-columns: 1fr 1.1fr; gap: 50px; align-items: center; background: var(--accent); border-radius: 34px; padding: 50px; position: relative; overflow: hidden; }
+.hb-sample-visual { display: grid; place-items: center; min-height: 330px; }
+.hb-sample-box { position: relative; width: min(100%, 380px); height: 230px; margin-top: 90px; background: var(--chocolate); border-radius: 22px 22px 30px 30px; box-shadow: 0 24px 40px rgba(107,61,43,.3); }
+.hb-sample-box::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 26px; transform: translateX(-50%); background: var(--pink); }
+.hb-sample-lid { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--cream); color: var(--chocolate); font: 400 .95rem "Paytone One"; padding: 8px 16px; border-radius: 99px; white-space: nowrap; z-index: 3; }
+.hb-sample-scoop { position: absolute; width: 120px; z-index: 2; filter: drop-shadow(0 10px 12px rgba(107,61,43,.28)); }
+.hb-sample-scoop.s-0 { left: -6%; top: -70px; }
+.hb-sample-scoop.s-1 { left: 16%; top: -105px; }
+.hb-sample-scoop.s-2 { left: 37%; top: -125px; z-index: 3; }
+.hb-sample-scoop.s-3 { right: 16%; top: -105px; }
+.hb-sample-scoop.s-4 { right: -6%; top: -70px; }
+.hb-sample-copy h2 { font-size: clamp(2.4rem, 4.4vw, 4rem); line-height: 1; margin: 0 0 16px; }
+.hb-sample-copy p { font-size: 1.06rem; line-height: 1.6; margin: 0 0 20px; max-width: 520px; }
+.hb-sample-points { list-style: none; margin: 0 0 26px; padding: 0; display: grid; gap: 10px; }
+.hb-sample-points li { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.hb-sample-points svg { flex: none; color: #fff; background: var(--pink); border-radius: 50%; padding: 3px; width: 24px; height: 24px; }
+.hb-sample-buy { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.hb-sample-price { font: 400 clamp(2.6rem, 4vw, 3.4rem)/1 "Paytone One"; color: var(--pink); }
+.hb-sample .button.hb-sample-button { display: inline-flex; align-items: center; gap: 8px; background: var(--pink); border-color: var(--pink); color: #fff; font-size: 1.02rem; padding: 16px 26px; }
+.hb-sample-note { display: block; margin-top: 14px; font-size: .82rem; opacity: .8; }
+@media (max-width: 960px) {
+  .hb-sample-card { grid-template-columns: 1fr; padding: 34px 22px; gap: 10px; border-radius: 26px; }
+  .hb-sample-visual { min-height: 250px; }
+  .hb-sample-box { height: 160px; margin-top: 70px; width: min(100%, 320px); }
+  .hb-sample-scoop { width: 88px; }
+  .hb-sample-scoop.s-0, .hb-sample-scoop.s-4 { top: -48px; }
+  .hb-sample-scoop.s-1, .hb-sample-scoop.s-3 { top: -74px; }
+  .hb-sample-scoop.s-2 { top: -90px; }
+  .hb-sample-buy { gap: 14px; }
+  .hb-sample .button.hb-sample-button { flex: 1 1 auto; justify-content: center; }
+}
